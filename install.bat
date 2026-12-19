@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title Proxy App - Installer
+title NikkiNet - Installer
 cd /d "%~dp0"
 
 rem ===== 0. Must be extracted from the zip first =====
@@ -29,7 +29,7 @@ exit /b 1
 
 :elevated
 echo =====================================================
-echo   Proxy App installer
+echo   NikkiNet installer
 echo   Install folder: %LOCALAPPDATA%\ProxyApp
 echo =====================================================
 echo.
@@ -128,7 +128,7 @@ if not exist "%DEST%\tools\sing-box.exe" (
 
 rem ===== 5. Shortcuts (Desktop + Start menu) =====
 echo Creating shortcuts...
-powershell -NoProfile -Command "$ws = New-Object -ComObject WScript.Shell; foreach($base in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) { try { $s = $ws.CreateShortcut((Join-Path $base 'Proxy App.lnk')); $s.TargetPath = '%DEST%\start.bat'; $s.WorkingDirectory = '%DEST%'; $s.IconLocation = '%SystemRoot%\System32\shell32.dll,13'; $s.Description = 'Proxy App'; $s.Save() } catch {} }"
+powershell -NoProfile -Command "$ws = New-Object -ComObject WScript.Shell; foreach($base in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) { try { $s = $ws.CreateShortcut((Join-Path $base 'NikkiNet.lnk')); $s.TargetPath = '%DEST%\start.bat'; $s.WorkingDirectory = '%DEST%'; $s.IconLocation = '%SystemRoot%\System32\shell32.dll,13'; $s.Description = 'NikkiNet'; $s.Save() } catch {} }"
 
 rem ===== 6. Optional Windows Defender exclusion =====
 echo.
@@ -150,12 +150,12 @@ echo =====================================================
 echo   Installation complete!
 echo.
 echo   App folder:  %DEST%
-echo   Shortcuts:   "Proxy App" on the Desktop and in Start menu
+echo   Shortcuts:   "NikkiNet" on the Desktop and in Start menu
 echo   Admin panel: http://127.0.0.1:8000
 echo   Local proxy: 127.0.0.1:8888
 echo =====================================================
 echo.
-choice /C YN /N /M "Start Proxy App now? [Y/N]: "
+choice /C YN /N /M "Start NikkiNet now? [Y/N]: "
 if %errorlevel% equ 1 start "" "%DEST%\start.bat"
 echo.
 pause

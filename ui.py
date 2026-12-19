@@ -293,7 +293,22 @@ ADMIN_HTML = """<!DOCTYPE html>
         <label class="switch"><input type="checkbox" id="np-deep" checked> Проверять через sing-box</label>
         <span class="tag" id="np-phase">ожидание</span>
       </div>
-      <div class="muted" id="np-status" style="margin-top:8px">Соберёт серверы из GitHub-списков, публичных сайтов и seeds.txt, проверит их и добавит рабочие в NikkiNet. Без галочки проверки остаются только TCP-отклики — они часто не работают как прокси.</div>
+      <div class="row" style="margin-top:8px">
+        <span class="span">Порог задержки, мс:</span><input id="np-cutoff" type="number" value="1500" min="200" max="15000" step="100" style="width:90px" title="Серверы медленнее порога отбрасываются">
+        <span class="span">Проверить узлов:</span><input id="np-limit" type="number" value="1500" min="10" max="6000" step="10" style="width:90px" title="Сколько кандидатов прогнать через sing-box">
+        <label class="switch"><input type="checkbox" id="np-verify2" checked> Проверка долговечности</label>
+        <span class="span">Проверок подряд:</span><select id="np-rounds" title="Сколько раз подряд узел должен пройти sing-box">
+          <option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option>
+        </select>
+        <span class="span">Таймаут sing-box, с:</span><input id="np-timeout" type="number" value="10" min="2" max="30" style="width:70px" title="Таймаут одной глубокой проверки">
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label class="switch"><input type="checkbox" id="np-auto" onchange="setAutoParse(this.checked)"> Автосбор по расписанию</label>
+        <span class="span">каждые</span><input id="np-auto-h" type="number" value="6" min="1" max="72" style="width:70px" onchange="setAutoParse(document.getElementById('np-auto').checked)">
+        <span class="span">ч</span>
+        <span class="muted">(фоном, режим «из интернета», с проверкой sing-box)</span>
+      </div>
+      <div class="muted" id="np-status" style="margin-top:8px">Соберёт серверы из GitHub-списков, публичных сайтов, свежих GitHub-репозиториев, Telegram-каналов и seeds.txt, проверит их и добавит рабочие в NikkiNet. Без галочки проверки остаются только TCP-отклики — они часто не работают как прокси.</div>
       <div id="np-log" class="hidden" style="margin-top:8px;max-height:160px;overflow:auto;font-size:11px;white-space:pre-wrap"></div>
     </div>
 
@@ -446,6 +461,8 @@ async function refresh(){
   document.getElementById('sp-toggle').checked=!!state.system_proxy;
   document.getElementById('vpn-toggle').checked=!!state.vpn;
   document.getElementById('ai-toggle').checked=!!state.ai_mode;
+  document.getElementById('np-auto').checked=!!state.auto_parse;
+  document.getElementById('np-auto-h').value=state.auto_parse_interval_h||6;
   renderAi();
   renderLan();
   renderServers(); renderQC(); renderSubs(); renderRules();
@@ -633,10 +650,23 @@ let npTimer=null;
 async function startParse(mode){
   try{
     const deep=document.getElementById('np-deep').checked;
-    const r=await api('/api/parse/start','POST',{mode:mode,deep:deep});
+    const cutoff=parseInt(document.getElementById('np-cutoff').value)||1500;
+    const limit=parseInt(document.getElementById('np-limit').value)||1500;
+    const verify2=document.getElementById('np-verify2').checked;
+    const rounds=parseInt(document.getElementById('np-rounds').value)||3;
+    const dtimeout=parseInt(document.getElementById('np-timeout').value)||10;
+    const r=await api('/api/parse/start','POST',{mode:mode,deep:deep,cutoff_ms:cutoff,deep_limit:limit,verify_twice:verify2,verify_rounds:rounds,deep_timeout:dtimeout});
     if(!r.ok){toast(r.error||'Не удалось запустить сбор');return;}
     toast(mode==='internet'?'Сбор из интернета запущен':'Сбор из списков запущен');
     npPoll();
+  }catch(e){toast(e.message);}
+}
+async function setAutoParse(enabled){
+  try{
+    const h=parseInt(document.getElementById('np-auto-h').value)||6;
+    await api('/api/parse/auto','POST',{enabled:enabled,interval_h:h});
+    toast(enabled?('Автосбор включён: раз в '+h+' ч'):'Автосбор выключен');
+    refresh();
   }catch(e){toast(e.message);}
 }
 async function npPoll(){

@@ -5,6 +5,7 @@
 Собирает публичные списки и share-ссылки, проверяет TCP и (опционально) sing-box,
 затем отдаёт готовые серверы приложению через callback.
 """
+import hashlib
 import ipaddress
 import json
 import os
@@ -28,38 +29,101 @@ HTTP_TYPES = {"http", "https"}
 SOCKS_TYPES = {"socks"}
 
 
-DEFAULT_PER_SOURCE = 250
-DEFAULT_MAX_TOTAL = 1200
-DEFAULT_TCP_WORKERS = 80
+DEFAULT_PER_SOURCE = 500
+DEFAULT_MAX_TOTAL = 6000
+DEFAULT_TCP_WORKERS = 150
 DEFAULT_TCP_TIMEOUT = 3.0
-DEFAULT_DEEP_WORKERS = 6
+DEFAULT_DEEP_WORKERS = 16
 DEFAULT_DEEP_TIMEOUT = 10.0
-DEFAULT_DEEP_LIMIT = 300
+DEFAULT_DEEP_LIMIT = 1500
 DEFAULT_CUTOFF_MS = 1500
-DEFAULT_MAX_PAGES = 40
-DEFAULT_DEPTH = 2
+DEFAULT_MAX_PAGES = 100
+DEFAULT_DEPTH = 3
 DEFAULT_DELAY = 0.3
+DEFAULT_VERIFY_TWICE = True
+DEFAULT_VERIFY_ROUNDS = 3
+DEFAULT_VERIFY_DELAY = 1.0
+HISTORY_FILE = os.path.join(BASE_DIR, "autoparse-history.json")
 
-# Проверенные публичные источники (обновлено 23.10.2026)
+# Порог задержки и таймаут глубокой проверки — переопределяются из opts запуска.
+_RUNTIME = {"cutoff_ms": DEFAULT_CUTOFF_MS, "deep_timeout": DEFAULT_DEEP_TIMEOUT}
+
+# Проверенные публичные источники (обновлено 19.12.2026)
 SOURCES = [
     ("TheSpeedX HTTP", "http", "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt"),
     ("TheSpeedX SOCKS5", "socks", "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks5.txt"),
+    ("TheSpeedX SOCKS4", "socks", "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks4.txt"),
     ("monosans HTTP", "http", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt"),
     ("monosans SOCKS5", "socks", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks5.txt"),
+    ("monosans SOCKS4", "socks", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks4.txt"),
     ("roosterkid HTTPS", "http", "https://raw.githubusercontent.com/roosterkid/openproxylist/main/HTTPS_RAW.txt"),
     ("ShiftyTR HTTP", "http", "https://raw.githubusercontent.com/ShiftyTR/Proxy-List/master/http.txt"),
     ("ShiftyTR SOCKS5", "socks", "https://raw.githubusercontent.com/ShiftyTR/Proxy-List/master/socks5.txt"),
     ("hookzof SOCKS5", "socks", "https://raw.githubusercontent.com/hookzof/socks5_list/master/proxy.txt"),
     ("proxifly HTTP", "http", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/http/data.txt"),
     ("proxifly SOCKS5", "socks", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/socks5/data.txt"),
+    ("mmpx12 HTTP", "http", "https://raw.githubusercontent.com/mmpx12/proxy-list/master/http.txt"),
+    ("mmpx12 SOCKS5", "socks", "https://raw.githubusercontent.com/mmpx12/proxy-list/master/socks5.txt"),
+    ("mmpx12 HTTPS", "http", "https://raw.githubusercontent.com/mmpx12/proxy-list/master/https.txt"),
+    ("KangProxy HTTP", "http", "https://raw.githubusercontent.com/officialputuid/KangProxy/master/http/http.txt"),
+    ("KangProxy SOCKS5", "socks", "https://raw.githubusercontent.com/officialputuid/KangProxy/master/socks5/socks5.txt"),
+    ("KangProxy HTTPS", "http", "https://raw.githubusercontent.com/officialputuid/KangProxy/master/https/https.txt"),
     ("barry-far V2ray", "share", "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/All_Configs_Sub.txt"),
-    ("Epodonios v2ray", "share", "https://raw.githubusercontent.com/Epodonios/v2ray-configs/main/All_Configs_Sub.txt"),
+    ("roosterkid V2RAY", "share", "https://raw.githubusercontent.com/roosterkid/openproxylist/main/V2RAY_RAW.txt"),
     ("mahdibland V2RayAggregator", "share", "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge.txt"),
+    ("mahdibland Eternity", "share", "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/Eternity.txt"),
+    ("snakem982 v2ray", "share", "https://raw.githubusercontent.com/snakem982/proxypool/main/source/v2ray-2.txt"),
+    ("snakem982 clash", "share", "https://raw.githubusercontent.com/snakem982/proxypool/main/source/clash-meta-2.yaml"),
     ("Pawdroid Free-servers", "share", "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub"),
     ("ripaojiedian freenode", "share", "https://raw.githubusercontent.com/ripaojiedian/freenode/main/sub"),
     ("ALIILAPRO v2rayNG", "share", "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/server.txt"),
     ("ermaozi get_subscribe", "share", "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt"),
+    ("peasoft NoMoreWalls", "share", "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list.txt"),
+    ("mfuu v2ray", "share", "https://raw.githubusercontent.com/mfuu/v2ray/master/sub"),
     ("freefq free", "share", "https://raw.githubusercontent.com/freefq/free/master/v2"),
+    ("Leon406 VLESS", "share", "https://raw.githubusercontent.com/Leon406/SubCrawler/main/sub/share/vless"),
+    ("MatinGhanbari super-sub", "share", "https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/v2ray/super-sub.txt"),
+    ("w1770946466 Auto_proxy", "share", "https://raw.githubusercontent.com/w1770946466/Auto_proxy/main/Long_term_subscription_num"),
+    ("mheidari98 proxy all", "share", "https://raw.githubusercontent.com/mheidari98/.proxy/main/all"),
+    ("zhangkaiitugithub passcro", "share", "https://raw.githubusercontent.com/zhangkaiitugithub/passcro/main/speednodes.yaml"),
+    ("ALIILAPRO sub", "share", "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/sub.txt"),
+    ("ermaozi01 free_clash_vpn", "share", "https://raw.githubusercontent.com/ermaozi01/free_clash_vpn/main/subscribe/v2ray.txt"),
+    ("ts-sf fly", "share", "https://raw.githubusercontent.com/ts-sf/fly/main/v2"),
+    ("abshare readme", "share", "https://raw.githubusercontent.com/abshare/abshare.github.io/main/README.md"),
+    ("proxifly ALL", "http", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/all/data.txt"),
+    ("proxifly SOCKS4", "socks", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/socks4/data.txt"),
+    ("clarketm raw", "http", "https://raw.githubusercontent.com/clarketm/proxy-list/master/proxy-list-raw.txt"),
+    ("proxyscrape v4 HTTP", "http", "https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&protocol=http&proxy_format=ipport&format=text"),
+    ("geonode JSON", "web-http", "https://proxylist.geonode.com/api/proxy-list?limit=500&page=1&sort_by=lastChecked&sort_type=desc&protocols=http%2Chttps%2Csocks4%2Csocks5"),
+    ("ermaozi clash", "share", "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/clash.yml"),
+    ("ermaozi01 clash", "share", "https://raw.githubusercontent.com/ermaozi01/free_clash_vpn/main/subscribe/clash.yml"),
+    ("Leon406 SS", "share", "https://raw.githubusercontent.com/Leon406/SubCrawler/main/sub/share/ss"),
+    ("ndsphonemy http", "http", "https://raw.githubusercontent.com/ndsphonemy/proxy-sub/main/http-proxy.txt"),
+    ("ndsphonemy hs", "share", "https://raw.githubusercontent.com/ndsphonemy/proxy-sub/main/all-hs-proxy.txt"),
+    ("ndsphonemy hys-tuic", "share", "https://raw.githubusercontent.com/ndsphonemy/proxy-sub/main/hys-tuic.txt"),
+    ("ndsphonemy default", "share", "https://raw.githubusercontent.com/ndsphonemy/proxy-sub/main/default.txt"),
+    ("rdavydov HTTP", "http", "https://raw.githubusercontent.com/rdavydov/proxy-list/main/proxies/http.txt"),
+    ("rdavydov SOCKS5", "socks", "https://raw.githubusercontent.com/rdavydov/proxy-list/main/proxies/socks5.txt"),
+    ("vakhov HTTP", "http", "https://raw.githubusercontent.com/vakhov/fresh-proxy-list/master/http.txt"),
+    ("vakhov SOCKS5", "socks", "https://raw.githubusercontent.com/vakhov/fresh-proxy-list/master/socks5.txt"),
+    ("Zaeem20 HTTP", "http", "https://raw.githubusercontent.com/Zaeem20/FREE_PROXIES_LIST/master/http.txt"),
+    ("Zaeem20 SOCKS5", "socks", "https://raw.githubusercontent.com/Zaeem20/FREE_PROXIES_LIST/master/socks5.txt"),
+    ("aslisk HTTPS", "http", "https://raw.githubusercontent.com/aslisk/proxyhttps/main/https.txt"),
+    ("themiralay Proxy-List-World", "http", "https://raw.githubusercontent.com/themiralay/Proxy-List-World/master/data.txt"),
+    ("proxy4parsing HTTP", "http", "https://raw.githubusercontent.com/proxy4parsing/proxy-list/main/http.txt"),
+    ("sunny9577 proxies", "http", "https://raw.githubusercontent.com/sunny9577/proxy-scraper/master/proxies.txt"),
+    ("ripaojiedian clash", "share", "https://raw.githubusercontent.com/ripaojiedian/freenode/main/clash"),
+    ("barry-far Base64", "share", "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/All_Configs_base64_Sub.txt"),
+    ("mahdibland airport merged", "share", "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/airport_sub_merge.txt"),
+    ("mahdibland airport base64", "share", "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/airport_merge_base64.txt"),
+    ("mahdibland splitted VMess", "share", "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/splitted/vmess.txt"),
+    ("mahdibland splitted Trojan", "share", "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/splitted/trojan.txt"),
+    ("mahdibland splitted SS", "share", "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/splitted/ss.txt"),
+    ("HosseinKoofi mixed IR", "share", "https://raw.githubusercontent.com/HosseinKoofi/GO_V2rayCollector/main/mixed_iran.txt"),
+    ("HosseinKoofi VLESS IR", "share", "https://raw.githubusercontent.com/HosseinKoofi/GO_V2rayCollector/main/vless_iran.txt"),
+    ("HosseinKoofi VMess IR", "share", "https://raw.githubusercontent.com/HosseinKoofi/GO_V2rayCollector/main/vmess_iran.txt"),
+    ("HosseinKoofi Trojan IR", "share", "https://raw.githubusercontent.com/HosseinKoofi/GO_V2rayCollector/main/trojan_iran.txt"),
+    ("HosseinKoofi SS IR", "share", "https://raw.githubusercontent.com/HosseinKoofi/GO_V2rayCollector/main/ss_iran.txt"),
     ("free-proxy-list", "web-http", "https://free-proxy-list.net/"),
     ("sslproxies", "web-http", "https://www.sslproxies.org/"),
     ("us-proxy", "web-http", "https://www.us-proxy.org/"),
@@ -94,6 +158,23 @@ SEEDS = [
     "https://proxyspace.pro/",
     "https://spys.me/",
     "https://www.proxydb.net/",
+    # Ru/En/Ir/Cn-сайты бесплатных VPN-подписок и нод
+    "https://freev2rays.com/",
+    "https://clashgithub.com/",
+    "https://v2raya.com/",
+    "https://www.v2ray.cool/free/",
+    "https://clashsub.com/",
+    "https://v2sub.com/",
+    "https://v2nodes.com/",
+    "https://freev2ray.net/",
+    "https://v2rayfan.com/",
+    "https://nodesfree.net/",
+    "https://freeclash.xyz/",
+    "https://v2rayse.com/en/free-node",
+    "https://v2cross.com/free-v2ray-nodes/",
+    "https://clashnode.com/free-node/",
+    "https://freeclashnode.com/free-node/",
+    "https://nodefree.org/",
 ]
 
 QUERIES = [
@@ -105,10 +186,81 @@ QUERIES = [
     "free vless reality config",
     "free v2ray subscription base64",
     "free clash vless nodes",
-    "free socks5 proxy list",
-    "free proxy list txt",
+    "free sing-box subscription link",
+    "free v2ray subscription github",
+    "clash yaml free proxies subscription",
+    "free vpngate vless configs",
+    "免费 vless 节点 订阅",
+    "免费 clash 节点 订阅链接",
+    "免费 v2ray 订阅 每日更新",
+    "کانفیگ رایگان vless",
+    "دانلود کانفیگ v2ray رایگان",
     "бесплатные vless конфиги",
+    "бесплатные v2ray подписки",
+    "бесплатные прокси подписка vless",
 ]
+
+
+# Динамический поиск свежих репозиториев через GitHub Search API.
+# Пул запросов большой (текстовые + по темам GitHub), а за запуск берётся
+# случайная выборка из 6 — так не упираемся в лимит анонимного API.
+GITHUB_QUERIES = [
+    "v2ray configs",
+    "vless subscription",
+    "free v2ray subscription",
+    "clash free subscription",
+    "vless reality configs",
+    "free proxy list",
+    "free vmess configs",
+    "hysteria2 configs",
+    "topic:v2ray",
+    "topic:vless",
+    "topic:clash",
+    "topic:hysteria2",
+    "topic:free-proxy",
+    "topic:v2ray-configs",
+    "topic:shadowsocks",
+    "topic:vmess",
+    "topic:proxy-list",
+    "topic:free-proxy-list",
+]
+
+# Публичные Telegram-каналы с бесплатными конфигами (веб-превью t.me/s/)
+TG_CHANNELS = [
+    "v2ray_configs_pool",
+    "v2rayng_config",
+    "freev2rayconfigs",
+    "V2Ray_Configs",
+    "v2ray_config",
+    "v2ray_free_conf",
+    "v2ray_configs",
+    "v2ray_configs_ir",
+    "V2RayConfigs",
+    "v2rayconfigs",
+    "DailyV2ray",
+    "IranV2ray",
+    "VlessConfig",
+    "v2ray_ng_config",
+    "v2raynodes",
+    "v2rayng_free",
+    "free_vless",
+    "proxy_v2ray",
+    "v2rayfree",
+    "FreeProxyConfig",
+    "freev2ray_config",
+]
+
+_TG_LINK_RE = re.compile(r"(?:t\.me|telegram\.me)/(?:s/)?([A-Za-z0-9_]{4,32})")
+_TG_BAD = {"joinchat", "share", "proxy", "socks", "addstickers", "addlist",
+           "telegram", "durov", "contact", "iv"}
+_EXTRA_TG = []
+
+_TG_RE = re.compile(
+    r"(?:vless|vmess|trojan|ss|ssr|hysteria2?|hy2|tuic)://[^\s\"'<>]+", re.I)
+_URL_RE = re.compile(r"https?://[^\s\)\]\"'<>`]+", re.I)
+_SUB_URL_HINT = re.compile(
+    r"(raw\.githubusercontent|sub|vless|vmess|trojan|clash|v2ray|sing-?box|"
+    r"hysteria|node|config|free|proxy)", re.I)
 
 
 _HOST_RE = re.compile(r"^[a-z0-9]([a-z0-9\.\-]{0,251}[a-z0-9])?$", re.I)
@@ -369,16 +521,124 @@ def _tcp_filter(cands, workers, timeout):
 
 def _deep_one(s):
     try:
-        res = singbox.test_outbound(s, timeout=DEFAULT_DEEP_TIMEOUT, tls_check=True)
+        res = singbox.test_outbound(
+            s, timeout=_RUNTIME["deep_timeout"], tls_check=True)
     except Exception as exc:
         return False, str(exc)[:80]
     ok = (bool(res.get("ok")) and bool(res.get("tls_ok"))
-          and (res.get("latency_ms") or 10 ** 9) <= DEFAULT_CUTOFF_MS)
+          and (res.get("latency_ms") or 10 ** 9) <= _RUNTIME["cutoff_ms"])
     s["latency"] = int(res["latency_ms"]) if ok else None
     s["latency_ok"] = ok
     s["tested"] = True
     s["tls_ok"] = bool(res.get("tls_ok")) if ok else False
     return ok, res.get("error") or ""
+
+
+def _quality_score(s, stats):
+    """Итоговый рейтинг сервера: скорость, тип, TLS, стабильность, источник."""
+    latency = s.get("latency") or 10 ** 9
+    score = 1000.0 / (1.0 + latency / 100.0)
+    score *= _DEEP_TYPE_WEIGHT.get(s.get("type"), 1.0)
+    if s.get("tls_ok"):
+        score *= 1.25
+    if s.get("stable"):
+        score *= 1.15
+    rounds = int(s.get("stable_rounds") or 1)
+    score *= 1.0 + min(rounds - 1, 4) * 0.05
+    runs = int(s.get("seen_runs") or 0)
+    score *= 1.0 + min(runs, 10) * 0.15
+    score *= 1.0 + 5.0 * _source_score(_source_name(s), stats)
+    return round(score, 2)
+
+
+def _retest_stable(working, rounds=DEFAULT_VERIFY_ROUNDS, delay=DEFAULT_VERIFY_DELAY):
+    """Проверка долговечности: узел должен пройти sing-box несколько раз подряд."""
+    if not working:
+        return []
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    survivors = list(working)
+    rounds = max(2, int(rounds))
+    for round_no in range(2, rounds + 1):
+        if _CANCEL.is_set():
+            return []
+        if delay > 0:
+            time.sleep(delay)
+        nxt = []
+        with ThreadPoolExecutor(max_workers=DEFAULT_DEEP_WORKERS) as ex:
+            futs = {ex.submit(_deep_one, s): s for s in survivors}
+            for fut in as_completed(futs):
+                s = futs[fut]
+                try:
+                    ok, _err = fut.result()
+                except Exception:
+                    ok = False
+                if ok:
+                    s["stable_rounds"] = round_no
+                    nxt.append(s)
+        _log("повтор %d/%d: прошли %d из %d" % (round_no, rounds, len(nxt), len(survivors)))
+        survivors = nxt
+        if not survivors:
+            break
+    for s in survivors:
+        s["stable"] = True
+    return survivors
+
+
+def _history_key(s):
+    raw = "|".join(str(s.get(k) or "") for k in (
+        "type", "host", "port", "uuid", "password", "method", "sni",
+        "security", "transport", "path"))
+    return hashlib.sha1(raw.encode("utf-8", "ignore")).hexdigest()[:20]
+
+
+def _load_history():
+    try:
+        with open(HISTORY_FILE, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_history(history):
+    try:
+        # держим только последние 5000 записей, чтобы файл не пух
+        if len(history) > 5000:
+            ordered = sorted(history.items(),
+                             key=lambda kv: kv[1].get("last_ok_ts", 0), reverse=True)
+            history = dict(ordered[:5000])
+        tmp = HISTORY_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(history, fh, ensure_ascii=False)
+        os.replace(tmp, HISTORY_FILE)
+    except Exception:
+        pass
+
+
+def _update_history(working):
+    """Копит статистику живучести узла между запусками сбора."""
+    if not working:
+        return {}
+    history = _load_history()
+    now = time.time()
+    for s in working:
+        key = _history_key(s)
+        rec = history.get(key) or {}
+        first_ok = float(rec.get("first_ok_ts") or now)
+        runs = int(rec.get("ok_runs") or 0) + 1
+        rec.update({
+            "first_ok_ts": first_ok,
+            "last_ok_ts": now,
+            "ok_runs": runs,
+            "host": s.get("host"),
+            "port": s.get("port"),
+            "type": s.get("type"),
+        })
+        history[key] = rec
+        s["seen_runs"] = runs
+        s["first_ok_ts"] = first_ok
+    _save_history(history)
+    return history
 
 
 # ---------------------------------------------------------------- сбор
@@ -396,6 +656,17 @@ def _fetch_source(item, per_source):
         elif kind == "share":
             servers, _ = subs.parse_subscription(text)
             raw = servers or []
+            # Добираем Clash YAML/JSON/base64, которые не понял парсер подписок.
+            extra = webscan.extract_servers(text, default_type="http", url=url) or []
+            if extra:
+                seen = {(x.get("type"), x.get("host"), x.get("port"),
+                         x.get("uuid"), x.get("password")) for x in raw}
+                for x in extra:
+                    k = (x.get("type"), x.get("host"), x.get("port"),
+                         x.get("uuid"), x.get("password"))
+                    if k not in seen:
+                        raw.append(x)
+                        seen.add(k)
         else:
             default = "socks" if kind == "web-socks" else "http"
             raw = webscan.extract_servers(text, default_type=default, url=url) or []
@@ -452,14 +723,14 @@ def _collect_web(opts):
     depth = int(opts.get("depth") or DEFAULT_DEPTH)
     seeds = list(SEEDS)
     if opts.get("use_search", True):
-        queries = list(QUERIES)[:6]
+        queries = list(QUERIES)
         found, search_error = webscan.search_many(
-            queries, limit=5, timeout=9.0, log=_log)
+            queries, limit=8, timeout=9.0, log=_log)
         if search_error:
             _log("поиск: %s" % search_error[:160])
         if found:
             # результаты поиска идут первыми, но база SEEDS не вытесняется
-            seeds = found[:12] + seeds + found[12:]
+            seeds = found[:24] + seeds + found[24:]
         _set(search_links=len(found))
         _log("поиск: ссылок %d, к обходу %d" % (len(found), len(seeds)))
     seeds = [s for s in seeds if webscan._safe_public_url(s)]
@@ -478,6 +749,199 @@ def _collect_web(opts):
          % (len(page_stats), ok_pages, len(out)))
     return out
 
+
+
+def _parse_any_text(text, url=""):
+    """Достаёт серверы из произвольного текста: подписки, Clash YAML, base64."""
+    raw = []
+    try:
+        servers, _ = subs.parse_subscription(text)
+        raw.extend(servers or [])
+    except Exception:
+        pass
+    try:
+        extra = webscan.extract_servers(text, default_type="http", url=url) or []
+    except Exception:
+        extra = []
+    if extra:
+        seen = {(x.get("type"), x.get("host"), x.get("port"),
+                 x.get("uuid"), x.get("password")) for x in raw}
+        for x in extra:
+            k = (x.get("type"), x.get("host"), x.get("port"),
+                 x.get("uuid"), x.get("password"))
+            if k not in seen:
+                raw.append(x)
+                seen.add(k)
+    return raw
+
+
+def _collect_telegram():
+    """Собирает конфиги из публичных веб-превью Telegram-каналов."""
+    from concurrent.futures import ThreadPoolExecutor
+    import urllib.parse
+
+    out = []
+    channels = list(TG_CHANNELS)
+    known = {c.lower() for c in channels}
+    extra = 0
+    for c in list(_EXTRA_TG):
+        if c.lower() not in known:
+            known.add(c.lower())
+            channels.append(c)
+            extra += 1
+            if extra >= 20:
+                break
+    if extra:
+        _log("телеграм: +%d каналов из найденных ссылок" % extra)
+
+    def one(channel):
+        if _CANCEL.is_set():
+            return channel, [], ""
+        url = "https://t.me/s/%s" % urllib.parse.quote(channel)
+        ok, text = subs.fetch_url(url, timeout=25)
+        if not ok:
+            return channel, [], str(text)[:100]
+        return channel, _parse_any_text(text, url), ""
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        results = list(ex.map(one, channels))
+    for channel, raw, err in results:
+        name = "tg:%s" % channel
+        if err:
+            _log("телеграм %s: ошибка %s" % (channel, err))
+            continue
+        norm = []
+        for item in raw:
+            s = _normalize(item, name)
+            if s:
+                norm.append(s)
+        if norm:
+            _log("телеграм %s: %d" % (channel, len(norm)))
+        out.extend(norm)
+    return out
+
+
+def _collect_github():
+    """Ищет через GitHub API свежеобновляемые репозитории с конфигами/прокси.
+
+    Из README найденных репозиториев достаёт готовые конфиги и ссылки на
+    подписки, скачивает их и парсит. Лимит анонимного Search API — 10 запросов
+    в минуту, поэтому запросов немного (GITHUB_QUERIES).
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    import urllib.parse
+
+    repos = []
+    seen_repos = set()
+    _EXTRA_TG.clear()
+    queries = random.sample(list(GITHUB_QUERIES), min(6, len(GITHUB_QUERIES)))
+    for q in queries:
+        if _CANCEL.is_set():
+            return []
+        url = ("https://api.github.com/search/repositories?q=%s"
+               "&sort=updated&order=desc&per_page=10" % urllib.parse.quote(q))
+        ok, text = subs.fetch_url(url, timeout=20)
+        if not ok:
+            raw_err = str(text)
+            _log("github поиск '%s': ошибка %s" % (q, raw_err[:90]))
+            if "403" in raw_err:
+                _log("github: лимит Search API исчерпан, остальные запросы пропускаю")
+                break
+            continue
+        try:
+            data = json.loads(text)
+        except Exception:
+            _log("github поиск '%s': не JSON" % q)
+            continue
+        items = data.get("items") or []
+        fresh = 0
+        for it in items:
+            full = str(it.get("full_name") or "").strip()
+            if not full or "/" not in full or full in seen_repos:
+                continue
+            seen_repos.add(full)
+            repos.append(full)
+            fresh += 1
+        _log("github поиск '%s': репозиториев +%d" % (q, fresh))
+
+    if not repos:
+        return []
+
+    # README каждого репозитория (raw.githubusercontent не тратит лимит API)
+    def readme(full):
+        if _CANCEL.is_set():
+            return full, "", ""
+        for fname in ("README.md", "readme.md", "README.MD", "README"):
+            u = "https://raw.githubusercontent.com/%s/HEAD/%s" % (full, fname)
+            ok, text = subs.fetch_url(u, timeout=15)
+            if ok and text:
+                return full, text, u
+        return full, "", ""
+
+    out = []
+    sub_urls = []
+    seen_urls = set()
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        results = list(ex.map(readme, repos))
+    for full, text, u in results:
+        if not text:
+            continue
+        name = "gh:%s" % full
+        raw = _parse_any_text(text, u)
+        norm = []
+        for item in raw:
+            s = _normalize(item, name)
+            if s:
+                norm.append(s)
+        if norm:
+            _log("github %s: %d" % (full, len(norm)))
+            out.extend(norm)
+        for link in _URL_RE.findall(text):
+            link = link.rstrip(".,;:)")
+            if link in seen_urls:
+                continue
+            if not _SUB_URL_HINT.search(link):
+                continue
+            if not webscan._safe_public_url(link):
+                continue
+            seen_urls.add(link)
+            sub_urls.append(link)
+        for ch in _TG_LINK_RE.findall(text):
+            if ch.lower() in _TG_BAD or ch in TG_CHANNELS:
+                continue
+            if ch not in _EXTRA_TG:
+                _EXTRA_TG.append(ch)
+        if len(sub_urls) >= 30:
+            break
+
+    # Скачиваем найденные в README ссылки на подписки/файлы
+    def fetch_sub(u):
+        if _CANCEL.is_set():
+            return u, []
+        ok, text = subs.fetch_url(u, timeout=20)
+        if not ok or not text:
+            return u, []
+        # явно пропускаем HTML-страницы без share-ссылок
+        if "<html" in text[:400].lower() and not _TG_RE.search(text) and "://" not in text:
+            return u, []
+        return u, _parse_any_text(text, u)
+
+    got = 0
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        results = list(ex.map(fetch_sub, sub_urls))
+    for u, raw in results:
+        norm = []
+        for item in raw:
+            s = _normalize(item, "gh-link")
+            if s:
+                norm.append(s)
+        if norm:
+            got += len(norm)
+            out.extend(norm)
+    if sub_urls:
+        _log("github ссылки из README: проверено %d, конфигов %d"
+             % (len(sub_urls), got))
+    return out
 
 
 _DEEP_TYPE_WEIGHT = {
@@ -572,6 +1036,13 @@ def _worker(opts, on_done):
         mode = str(opts.get("mode") or "internet")
         deep = bool(opts.get("deep", True))
         max_total = int(opts.get("max_total") or DEFAULT_MAX_TOTAL)
+        _RUNTIME["cutoff_ms"] = max(200, min(15000, int(opts.get("cutoff_ms") or DEFAULT_CUTOFF_MS)))
+        _RUNTIME["deep_timeout"] = max(2.0, min(30.0, float(opts.get("deep_timeout") or DEFAULT_DEEP_TIMEOUT)))
+        verify_twice = bool(opts.get("verify_twice", DEFAULT_VERIFY_TWICE))
+        try:
+            verify_rounds = max(1, min(5, int(opts.get("verify_rounds") or DEFAULT_VERIFY_ROUNDS)))
+        except (TypeError, ValueError):
+            verify_rounds = DEFAULT_VERIFY_ROUNDS
         stats = _load_stats()
 
         _set(phase="сбор источников", message="читаю публичные списки")
@@ -583,6 +1054,14 @@ def _worker(opts, on_done):
         if mode == "internet":
             _set(phase="обход сайтов", message="ищу серверы на публичных страницах")
             cands.extend(_collect_web(opts))
+            if _cancel_requested():
+                return
+            _set(phase="поиск на GitHub", message="ищу свежие репозитории с конфигами")
+            cands.extend(_collect_github())
+            if _cancel_requested():
+                return
+            _set(phase="Telegram-каналы", message="читаю публичные каналы с конфигами")
+            cands.extend(_collect_telegram())
             if _cancel_requested():
                 return
 
@@ -661,11 +1140,32 @@ def _worker(opts, on_done):
             _set(phase="готово", message="проверка без sing-box: найдено TCP-живых %d, в приложение не добавляю" % len(alive))
             _log("глубокая проверка выключена: TCP-живых %d, в приложение не добавляю" % len(alive))
 
+        if working and verify_twice and deep:
+            _set(phase="повторная проверка", message="перепроверяю %d" % len(working))
+            _log("проверка долговечности: %d узлов, %d проверок подряд"
+                 % (len(working), verify_rounds))
+            before_retest = len(working)
+            working = _retest_stable(working, verify_rounds, DEFAULT_VERIFY_DELAY)
+            _log("прошли все %d проверок: %d из %d"
+                 % (verify_rounds, len(working), before_retest))
+            if _cancel_requested():
+                _set(phase="остановлено", message="сбор остановлен", finished=time.time())
+                return
+
         if working:
             before = len(working)
             working = _best_per_endpoint(working)
             if len(working) != before:
                 _log("схлопнуто вариантов одного адреса: %d" % (before - len(working)))
+            _update_history(working)
+            stats_now = _load_stats()
+            for s in working:
+                s["score"] = _quality_score(s, stats_now)
+            working.sort(key=lambda s: s.get("score") or 0.0, reverse=True)
+            if working:
+                _log("лучший сервер: %s, задержка %s мс, score %.2f"
+                     % (working[0].get("name") or working[0].get("host"),
+                        working[0].get("latency"), working[0].get("score") or 0.0))
 
         tls_count = sum(1 for s in working if s.get("tls_ok"))
         _set(tls_ok=tls_count)

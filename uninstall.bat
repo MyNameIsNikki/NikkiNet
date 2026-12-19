@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title Proxy App - Uninstall
+title NikkiNet - Uninstall
 cd /d "%~dp0"
 
 net session >nul 2>&1
@@ -34,10 +34,10 @@ echo Removing files...
 rd /s /q "%DEST%" >nul 2>&1
 
 echo Removing shortcuts...
-powershell -NoProfile -Command "foreach($base in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) { Remove-Item -LiteralPath (Join-Path $base 'Proxy App.lnk') -ErrorAction SilentlyContinue }"
+powershell -NoProfile -Command "foreach($base in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) { Remove-Item -LiteralPath (Join-Path $base 'NikkiNet.lnk') -ErrorAction SilentlyContinue }"
 
 echo.
-echo Done - Proxy App removed.
+echo Done - NikkiNet removed.
 echo Python was NOT removed (other programs may use it).
 echo To remove it too: Settings - Apps - Python 3.12.
 pause

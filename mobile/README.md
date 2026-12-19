@@ -12,22 +12,22 @@
 3. Приложение переименовывается в **NikkiNet** (`mobile/brand.py`):
    - `applicationId` → `com.nikkinet.mobile`;
    - название → `NikkiNet`;
-   - версия → `1.0.0`.
+   - версия → `1.0.1`; код версии → `2`.
 4. Собирается подписанный release APK.
-5. APK публикуется в GitHub Release `mobile-v1.0.0` и в артефактах workflow.
+5. APK публикуется в GitHub Release `mobile-v1.0.1` и в артефактах workflow.
 
 ## Запуск сборки
 
 GitHub → Actions → **Build Android APK** → Run workflow.
 
-Готовый файл: `NikkiNet-Mobile-1.0.0.apk`.
+Готовый файл: `NikkiNet-Mobile-1.0.1.apk`.
 
 ## Что внутри
 
 - полноценный VPN через `VpnService` и sing-box;
 - поддержка vless / vmess / trojan / shadowsocks / hysteria2 / tuic;
 - импорт конфигурации и подписок;
-- тёмная тема (стандартная тема SFA; кастомный киберпанк-UI — следующий этап).
+- тёмная киберпанк-тема NikkiNet (`mobile/theme.py`: палитра, формы, шрифт, иконка).
 
 ## Лицензия
 

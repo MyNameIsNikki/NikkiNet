@@ -1,5 +1,5 @@
 @echo off
-title Proxy App
+title NikkiNet
 cd /d "%~dp0"
 
 rem ===== 0. Make sure the app was extracted from the archive =====
@@ -71,7 +71,7 @@ goto appdone
 
 :runapp
 rem ===== 3. Start the app =====
-echo Starting Proxy App...
+echo Starting NikkiNet...
 echo.
 %PYCMD% proxy_app.py
 set "EC=%errorlevel%"

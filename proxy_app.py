@@ -63,6 +63,7 @@ SERVER_FIELDS = [
     "obfs", "obfs_password", "up", "down", "alpn", "allow_insecure", "congestion_control",
     "privkey", "peer_pubkey", "local_addrs", "reserved", "mtu",
     "dead_count", "last_fail_ts", "quarantined",
+    "score", "stable",
 ]
 
 try:
@@ -114,6 +115,11 @@ def _norm_server(s):
     except (TypeError, ValueError):
         d["last_fail_ts"] = 0.0
     d["quarantined"] = bool(d.get("quarantined"))
+    d["stable"] = bool(d.get("stable"))
+    try:
+        d["score"] = float(d.get("score") or 0.0)
+    except (TypeError, ValueError):
+        d["score"] = 0.0
     if not d.get("source"):
         d["source"] = "manual"
     if not d.get("country"):
@@ -138,6 +144,9 @@ class State:
     ai_server_id: str = ""
     ai_chat_id: str = ""
     ai_gemini_id: str = ""
+    auto_parse: bool = False
+    auto_parse_interval_h: int = 6
+    auto_parse_last_ts: float = 0.0
     lan: dict = None
     connected_since: float = 0.0
     orig_proxy: dict = None
@@ -207,6 +216,15 @@ def load_state():
             st.ai_server_id = str(data.get("ai_server_id") or "")
             st.ai_chat_id = str(data.get("ai_chat_id") or "")
             st.ai_gemini_id = str(data.get("ai_gemini_id") or "")
+            st.auto_parse = bool(data.get("auto_parse", False))
+            try:
+                st.auto_parse_interval_h = max(1, min(72, int(data.get("auto_parse_interval_h") or 6)))
+            except (TypeError, ValueError):
+                st.auto_parse_interval_h = 6
+            try:
+                st.auto_parse_last_ts = float(data.get("auto_parse_last_ts") or 0.0)
+            except (TypeError, ValueError):
+                st.auto_parse_last_ts = 0.0
             st.connected_since = float(data.get("connected_since") or 0.0)
             st.orig_proxy = data.get("orig_proxy")
             st.warp_reg = data.get("warp_reg")
@@ -240,6 +258,9 @@ def save_state(state):
             "ai_server_id": str(state.ai_server_id or ""),
             "ai_chat_id": str(state.ai_chat_id or ""),
             "ai_gemini_id": str(state.ai_gemini_id or ""),
+            "auto_parse": bool(state.auto_parse),
+            "auto_parse_interval_h": int(state.auto_parse_interval_h or 6),
+            "auto_parse_last_ts": float(state.auto_parse_last_ts or 0.0),
             "connected_since": state.connected_since,
             "orig_proxy": state.orig_proxy,
             "warp_reg": state.warp_reg,
@@ -1231,6 +1252,23 @@ def auto_updater_loop(state):
                     update_subscription(state, sub)
                 except Exception:
                     pass
+            if state.auto_parse:
+                try:
+                    ap = netparse.status()
+                    due_ap = (not ap.get("running")
+                              and (not state.auto_parse_last_ts
+                                   or time.time() - state.auto_parse_last_ts
+                                   >= state.auto_parse_interval_h * 3600))
+                    if due_ap:
+                        state.auto_parse_last_ts = time.time()
+                        save_state(state)
+                        res = _start_autoparse(state, {"mode": "internet", "deep": True})
+                        if res.get("ok"):
+                            state.add_log("info", "Автосбор: плановый запуск")
+                        else:
+                            state.add_log("warn", f"Автосбор не запущен: {res.get('error')}")
+                except Exception as exc:
+                    state.add_log("error", f"Автосбор: {exc}")
         except Exception:
             pass
 
@@ -1542,6 +1580,9 @@ class AdminHandler(BaseHTTPRequestHandler):
             "ai_chat_name": (state.server(state.ai_chat_id) or {}).get("name", ""),
             "ai_gemini_id": str(state.ai_gemini_id or ""),
             "ai_gemini_name": (state.server(state.ai_gemini_id) or {}).get("name", ""),
+            "auto_parse": bool(state.auto_parse),
+            "auto_parse_interval_h": int(state.auto_parse_interval_h or 6),
+            "auto_parse_last_ts": float(state.auto_parse_last_ts or 0.0),
             "lan": _norm_lan(state.lan),
             "lan_ip": lan_ip(),
             "lan_port": core_mod.LAN_PORT,
@@ -1584,6 +1625,22 @@ class AdminHandler(BaseHTTPRequestHandler):
             netparse.stop()
             return {"ok": True, "status": netparse.status()}
 
+        if p == "/api/parse/auto":
+            state.auto_parse = bool(b.get("enabled", state.auto_parse))
+            try:
+                state.auto_parse_interval_h = max(1, min(72, int(b.get("interval_h", state.auto_parse_interval_h))))
+            except (TypeError, ValueError):
+                pass
+            save_state(state)
+            state.add_log("info",
+                          "Автосбор " + ("включён" if state.auto_parse else "выключен")
+                          + f" (интервал {state.auto_parse_interval_h} ч)")
+            return {
+                "ok": True,
+                "auto_parse": bool(state.auto_parse),
+                "auto_parse_interval_h": int(state.auto_parse_interval_h),
+            }
+
         if p == "/api/parse/start":
             mode = b.get("mode") if b.get("mode") in ("internet", "lists") else "internet"
 
@@ -1597,10 +1654,14 @@ class AdminHandler(BaseHTTPRequestHandler):
             opts = {
                 "mode": mode,
                 "deep": bool(b.get("deep", True)),
-                "max_pages": clamp("max_pages", 40, 5, 150),
-                "per_source": clamp("per_source", 250, 20, 600),
-                "max_total": clamp("max_total", 1200, 100, 4000),
-                "deep_limit": clamp("deep_limit", 300, 10, 2000),
+                "max_pages": clamp("max_pages", 100, 5, 400),
+                "per_source": clamp("per_source", 500, 20, 1500),
+                "max_total": clamp("max_total", 6000, 100, 12000),
+                "deep_limit": clamp("deep_limit", 1500, 10, 6000),
+                "cutoff_ms": clamp("cutoff_ms", 1500, 200, 15000),
+                "deep_timeout": clamp("deep_timeout", 10, 2, 30),
+                "verify_twice": bool(b.get("verify_twice", True)),
+                "verify_rounds": clamp("verify_rounds", 3, 1, 5),
             }
             res = _start_autoparse(state, opts)
             if res.get("ok"):
