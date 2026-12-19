@@ -46,7 +46,7 @@ jobs:
 
       - name: Clone sing-box and the Android client
         run: |
-          git clone --depth 1 --branch v1.14.4 https://github.com/SagerNet/sing-box.git sfa
+          git clone --depth 1 --branch v1.14.10 https://github.com/SagerNet/sing-box.git sfa
           cd sfa
           git submodule update --init --recursive
 

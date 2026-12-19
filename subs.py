@@ -10,11 +10,14 @@ PROXY_BYPASS_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}
 VALID_TYPES = {"http", "https", "socks", "vless", "vmess", "trojan", "ss", "hysteria2", "tuic"}
 
 
-def fetch_url(url, timeout=30):
+def fetch_url(url, timeout=30, max_bytes=5000000):
+    """Скачивает URL (без системного прокси) с ограничением размера ответа."""
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "proxy-app-sub"})
         with PROXY_BYPASS_OPENER.open(req, timeout=timeout) as resp:
-            data = resp.read()
+            data = resp.read(max_bytes + 1)
+        if len(data) > max_bytes:
+            data = data[:max_bytes]
         for enc in ("utf-8", "latin-1", "cp1251"):
             try:
                 return True, data.decode(enc)

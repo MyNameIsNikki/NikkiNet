@@ -7,6 +7,11 @@ config.json
 geo.json
 autoparse-stats.json
 autoparse-stats.json.tmp
+autoparse-history.json
+autoparse-history.json.tmp
+autoparse-sources.json
+autoparse-sources.json.tmp
+*.tmp
 .lock
 
 crash.log

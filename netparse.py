@@ -44,6 +44,7 @@ DEFAULT_VERIFY_TWICE = True
 DEFAULT_VERIFY_ROUNDS = 3
 DEFAULT_VERIFY_DELAY = 1.0
 HISTORY_FILE = os.path.join(BASE_DIR, "autoparse-history.json")
+SOURCES_CACHE_FILE = os.path.join(BASE_DIR, "autoparse-sources.json")
 
 # Порог задержки и таймаут глубокой проверки — переопределяются из opts запуска.
 _RUNTIME = {"cutoff_ms": DEFAULT_CUTOFF_MS, "deep_timeout": DEFAULT_DEEP_TIMEOUT}
@@ -751,6 +752,55 @@ def _collect_web(opts):
 
 
 
+def _safe_fetch(url, timeout=20.0, max_bytes=3000000):
+    """Безопасное скачивание: только публичные URL, проверка редиректов, лимит размера."""
+    if not webscan._safe_public_url(url):
+        return False, "запрещённый адрес"
+    ok, text, _ctype, _final, err = webscan.fetch(
+        url, timeout=timeout, max_bytes=max_bytes)
+    if not ok:
+        return False, err or "ошибка загрузки"
+    return True, text
+
+
+def _load_source_cache():
+    """Ссылки на подписки/файлы, которые уже давали конфиги в прошлых запусках."""
+    try:
+        with open(SOURCES_CACHE_FILE, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        urls = data.get("urls") if isinstance(data, dict) else data
+        if not isinstance(urls, list):
+            return []
+        out = []
+        for u in urls:
+            if isinstance(u, str) and u.startswith(("http://", "https://")):
+                out.append(u)
+        return out[:300]
+    except Exception:
+        return []
+
+
+def _save_source_cache(urls):
+    seen = set()
+    clean = []
+    for u in urls:
+        if not isinstance(u, str) or u in seen:
+            continue
+        if not u.startswith(("http://", "https://")):
+            continue
+        seen.add(u)
+        clean.append(u)
+    clean = clean[:300]
+    tmp = SOURCES_CACHE_FILE + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump({"updated": int(time.time()), "urls": clean},
+                      fh, ensure_ascii=False, indent=1)
+        os.replace(tmp, SOURCES_CACHE_FILE)
+    except Exception as exc:
+        _log("не удалось сохранить кэш источников: %s" % str(exc)[:120])
+
+
 def _parse_any_text(text, url=""):
     """Достаёт серверы из произвольного текста: подписки, Clash YAML, base64."""
     raw = []
@@ -798,7 +848,7 @@ def _collect_telegram():
         if _CANCEL.is_set():
             return channel, [], ""
         url = "https://t.me/s/%s" % urllib.parse.quote(channel)
-        ok, text = subs.fetch_url(url, timeout=25)
+        ok, text = _safe_fetch(url, timeout=25.0, max_bytes=2000000)
         if not ok:
             return channel, [], str(text)[:100]
         return channel, _parse_any_text(text, url), ""
@@ -825,22 +875,25 @@ def _collect_github():
     """Ищет через GitHub API свежеобновляемые репозитории с конфигами/прокси.
 
     Из README найденных репозиториев достаёт готовые конфиги и ссылки на
-    подписки, скачивает их и парсит. Лимит анонимного Search API — 10 запросов
-    в минуту, поэтому запросов немного (GITHUB_QUERIES).
+    подписки, скачивает их и парсит. Удачные ссылки кэшируются в
+    autoparse-sources.json и проверяются в следующих запусках первыми.
+    Общий бюджет времени этапа — 90 секунд, размер ответа ограничен.
     """
     from concurrent.futures import ThreadPoolExecutor
     import urllib.parse
 
+    deadline = time.time() + 90.0
+    cached = _load_source_cache()
     repos = []
     seen_repos = set()
     _EXTRA_TG.clear()
     queries = random.sample(list(GITHUB_QUERIES), min(6, len(GITHUB_QUERIES)))
     for q in queries:
-        if _CANCEL.is_set():
-            return []
+        if _CANCEL.is_set() or time.time() > deadline:
+            break
         url = ("https://api.github.com/search/repositories?q=%s"
                "&sort=updated&order=desc&per_page=10" % urllib.parse.quote(q))
-        ok, text = subs.fetch_url(url, timeout=20)
+        ok, text = _safe_fetch(url, timeout=20.0, max_bytes=1500000)
         if not ok:
             raw_err = str(text)
             _log("github поиск '%s': ошибка %s" % (q, raw_err[:90]))
@@ -859,21 +912,20 @@ def _collect_github():
             full = str(it.get("full_name") or "").strip()
             if not full or "/" not in full or full in seen_repos:
                 continue
+            if not all(ch.isalnum() or ch in "-_./" for ch in full):
+                continue
             seen_repos.add(full)
             repos.append(full)
             fresh += 1
         _log("github поиск '%s': репозиториев +%d" % (q, fresh))
 
-    if not repos:
-        return []
-
     # README каждого репозитория (raw.githubusercontent не тратит лимит API)
     def readme(full):
-        if _CANCEL.is_set():
+        if _CANCEL.is_set() or time.time() > deadline:
             return full, "", ""
         for fname in ("README.md", "readme.md", "README.MD", "README"):
             u = "https://raw.githubusercontent.com/%s/HEAD/%s" % (full, fname)
-            ok, text = subs.fetch_url(u, timeout=15)
+            ok, text = _safe_fetch(u, timeout=15.0, max_bytes=1500000)
             if ok and text:
                 return full, text, u
         return full, "", ""
@@ -881,66 +933,81 @@ def _collect_github():
     out = []
     sub_urls = []
     seen_urls = set()
-    with ThreadPoolExecutor(max_workers=8) as ex:
-        results = list(ex.map(readme, repos))
-    for full, text, u in results:
-        if not text:
-            continue
-        name = "gh:%s" % full
-        raw = _parse_any_text(text, u)
-        norm = []
-        for item in raw:
-            s = _normalize(item, name)
-            if s:
-                norm.append(s)
-        if norm:
-            _log("github %s: %d" % (full, len(norm)))
-            out.extend(norm)
-        for link in _URL_RE.findall(text):
-            link = link.rstrip(".,;:)")
-            if link in seen_urls:
+    if repos:
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            results = list(ex.map(readme, repos))
+        for full, text, u in results:
+            if not text:
                 continue
-            if not _SUB_URL_HINT.search(link):
-                continue
-            if not webscan._safe_public_url(link):
-                continue
-            seen_urls.add(link)
-            sub_urls.append(link)
-        for ch in _TG_LINK_RE.findall(text):
-            if ch.lower() in _TG_BAD or ch in TG_CHANNELS:
-                continue
-            if ch not in _EXTRA_TG:
-                _EXTRA_TG.append(ch)
-        if len(sub_urls) >= 30:
-            break
+            name = "gh:%s" % full
+            raw = _parse_any_text(text, u)
+            norm = []
+            for item in raw:
+                s = _normalize(item, name)
+                if s:
+                    norm.append(s)
+            if norm:
+                _log("github %s: %d" % (full, len(norm)))
+                out.extend(norm)
+            for link in _URL_RE.findall(text):
+                link = link.rstrip(".,;:)")
+                if link in seen_urls:
+                    continue
+                if not _SUB_URL_HINT.search(link):
+                    continue
+                if not webscan._safe_public_url(link):
+                    continue
+                seen_urls.add(link)
+                sub_urls.append(link)
+            for ch in _TG_LINK_RE.findall(text):
+                if ch.lower() in _TG_BAD or ch in TG_CHANNELS:
+                    continue
+                if ch not in _EXTRA_TG:
+                    _EXTRA_TG.append(ch)
+            if len(sub_urls) >= 30:
+                break
+
+    # Кэшированные удачные ссылки проверяем первыми (не больше 20 за запуск)
+    todo_urls = []
+    for u in cached[:20] + sub_urls:
+        if u not in seen_urls:
+            seen_urls.add(u)
+            todo_urls.append(u)
+    todo_urls = todo_urls[:50]
 
     # Скачиваем найденные в README ссылки на подписки/файлы
     def fetch_sub(u):
-        if _CANCEL.is_set():
+        if _CANCEL.is_set() or time.time() > deadline:
             return u, []
-        ok, text = subs.fetch_url(u, timeout=20)
+        ok, text = _safe_fetch(u, timeout=20.0, max_bytes=3000000)
         if not ok or not text:
             return u, []
         # явно пропускаем HTML-страницы без share-ссылок
         if "<html" in text[:400].lower() and not _TG_RE.search(text) and "://" not in text:
             return u, []
-        return u, _parse_any_text(text, u)
+        raw = _parse_any_text(text, u)
+        if len(raw) > 4000:
+            raw = random.sample(raw, 4000)
+        return u, raw
 
     got = 0
-    with ThreadPoolExecutor(max_workers=8) as ex:
-        results = list(ex.map(fetch_sub, sub_urls))
-    for u, raw in results:
-        norm = []
-        for item in raw:
-            s = _normalize(item, "gh-link")
-            if s:
-                norm.append(s)
-        if norm:
-            got += len(norm)
-            out.extend(norm)
-    if sub_urls:
-        _log("github ссылки из README: проверено %d, конфигов %d"
-             % (len(sub_urls), got))
+    working_urls = []
+    if todo_urls:
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            results = list(ex.map(fetch_sub, todo_urls))
+        for u, raw in results:
+            norm = []
+            for item in raw:
+                s = _normalize(item, "gh-link")
+                if s:
+                    norm.append(s)
+            if norm:
+                got += len(norm)
+                out.extend(norm)
+                working_urls.append(u)
+        _log("github ссылки: проверено %d, конфигов %d"
+             % (len(todo_urls), got))
+    _save_source_cache(working_urls + cached + [u for u in sub_urls if u not in working_urls])
     return out
 
 
