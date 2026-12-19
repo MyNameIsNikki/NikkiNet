@@ -314,7 +314,11 @@ ADMIN_HTML = """<!DOCTYPE html>
 
     <div class="card">
       <h2 style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">Серверы <span class="muted" id="srv-sort-note" style="font-weight:400">(отсортированы по пингу; &gt;1500мс отбрасываются)</span>
-        <select id="country-filter" onchange="this.dataset.v=this.value;renderServers()" style="margin-left:auto;max-width:300px" title="Фильтр по стране"></select>
+        <select id="sort-mode" onchange="renderServers()" style="margin-left:auto;max-width:150px" title="Сортировка">
+          <option value="ping">По пингу</option><option value="score">По score</option>
+        </select>
+        <select id="proto-filter" onchange="renderServers()" style="max-width:150px" title="Фильтр по протоколу"></select>
+        <select id="country-filter" onchange="this.dataset.v=this.value;renderServers()" style="max-width:260px" title="Фильтр по стране"></select>
       </h2>
       <div class="table-scroll"><table>
         <thead><tr><th style="width:26px"></th><th>Имя</th><th>Страна</th><th>Тип</th><th>Адрес</th><th>Задержка</th><th>Источник</th><th></th></tr></thead>
@@ -482,9 +486,27 @@ function renderServers(){
     if(keys.includes(cur)||cur==='ALL'){csel.value=cur;}else{csel.value='ALL';csel.dataset.v='ALL';}
   }
   const flt=csel?csel.value:'ALL';
-  const rows0=(flt==='ALL')?state.servers:state.servers.filter(s=>(String(s.country||'').toUpperCase()||'?')===flt);
+  let rows0=(flt==='ALL')?state.servers:state.servers.filter(s=>(String(s.country||'').toUpperCase()||'?')===flt);
+  const psel=document.getElementById('proto-filter');
+  if(psel){
+    const pcounts={};
+    state.servers.forEach(s=>{const t=String(s.type||'?');pcounts[t]=(pcounts[t]||0)+1;});
+    const pkeys=Object.keys(pcounts).sort((a,b)=>pcounts[b]-pcounts[a]||a.localeCompare(b));
+    const pcur=psel.dataset.v||'ALL';
+    psel.innerHTML=[`<option value="ALL">Все протоколы (${state.servers.length})</option>`].concat(pkeys.map(t=>`<option value="${t}">${t} (${pcounts[t]})</option>`)).join('');
+    if(pkeys.includes(pcur)||pcur==='ALL'){psel.value=pcur;}else{psel.value='ALL';psel.dataset.v='ALL';}
+    const pf=psel.value;
+    if(pf!=='ALL')rows0=rows0.filter(s=>String(s.type||'?')===pf);
+  }
   const tb=document.getElementById('srv-tbody'); tb.innerHTML='';
+  const sortMode=(document.getElementById('sort-mode')||{}).value||'ping';
   const sorted=[...rows0].sort((a,b)=>{
+    if(sortMode==='score'){
+      const sa=Number(a.score||0),sb=Number(b.score||0);
+      if(sa!==sb)return sb-sa;
+      if(a.latency!=null&&b.latency!=null)return a.latency-b.latency;
+      return String(a.name||'').localeCompare(String(b.name||''));
+    }
     const rank=s=>s.latency_ok?0:(s.tested?2:1);
     if(a.latency!=null&&b.latency!=null)return a.latency-b.latency;
     if(a.latency!=null)return -1;
@@ -505,7 +527,7 @@ function renderServers(){
       <td style="white-space:nowrap" title="${cc}">${flagOf(cc)} ${esc(countryName(cc))}</td>
       <td><span class="tag">${s.type}</span></td>
       <td class="dlong" title="${esc(s.host+':'+s.port)}">${esc(s.host)}:${s.port}</td>
-      <td>${lt}</td>
+      <td>${lt}${s.score?`<span class="muted" title="Рейтинг: скорость, тип, TLS, стабильность, история"> · ★${Math.round(Number(s.score))}</span>`:''}</td>
       <td class="muted">${esc((s.source||'manual').replace('sub:',''))}</td>
       <td style="white-space:nowrap">
         <button class="sm" onclick="testServer('${s.id}')">Тест</button>

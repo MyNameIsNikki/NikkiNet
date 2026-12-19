@@ -837,6 +837,7 @@ def _test_one(srv, timeout=TEST_TIMEOUT):
     srv["latency"] = res.get("latency_ms") if ok else None
     srv["latency_ok"] = ok
     srv["tested"] = True
+    srv["last_test_ts"] = time.time()
     if ok:
         srv["enabled"] = True
         srv["quarantined"] = False
@@ -1230,6 +1231,71 @@ def _stability_loop(state):
 
 
 
+POOL_CHECK_INTERVAL = 600.0
+POOL_CHECK_BATCH = 40
+POOL_MIN_ALIVE = 12
+_POOL = {"last_ts": 0.0}
+
+
+def _pool_maintenance(state):
+    """Фоновое поддержание пула автосбора: перепроверка и автодобор.
+
+    Раз в POOL_CHECK_INTERVAL секунд проверяет самые давно непроверенные
+    серверы из автосбора (до POOL_CHECK_BATCH), мёртвые отправляет в карантин.
+    Если включён автосбор и живых серверов меньше POOL_MIN_ALIVE — запускает
+    внеплановый сбор.
+    """
+    now = time.time()
+    if now - _POOL["last_ts"] < POOL_CHECK_INTERVAL:
+        return
+    _POOL["last_ts"] = now
+    if not IS_WINDOWS and not core_mod.tools_ready():
+        return
+    try:
+        if not core_mod.tools_ready():
+            return
+    except Exception:
+        return
+    with state.lock:
+        pool = [s for s in state.servers
+                if str(s.get("source") or "") == "autoparse"
+                and s.get("enabled") and not s.get("quarantined")]
+    if pool:
+        pool.sort(key=lambda s: float(s.get("last_test_ts") or 0.0))
+        batch = pool[:POOL_CHECK_BATCH]
+        try:
+            with ThreadPoolExecutor(max_workers=min(8, len(batch))) as ex:
+                results = list(ex.map(lambda s: _test_one(s, timeout=TEST_TIMEOUT), batch))
+        except Exception:
+            results = [False] * len(batch)
+        dead = [s for s, ok in zip(batch, results) if not ok]
+        if dead:
+            with state.lock:
+                for s in dead:
+                    _quarantine(s, now)
+                _repair_active(state)
+            state.add_log("warn", f"Пул автосбора: {len(dead)} мёртвых из {len(batch)} отправлено в карантин")
+        else:
+            state.add_log("info", f"Пул автосбора: проверено {len(batch)}, все живы")
+        save_state(state)
+    with state.lock:
+        alive = sum(1 for s in state.servers
+                    if str(s.get("source") or "") == "autoparse"
+                    and s.get("enabled") and not s.get("quarantined")
+                    and s.get("latency_ok"))
+    if alive < POOL_MIN_ALIVE and state.auto_parse:
+        try:
+            ap = netparse.status()
+            if not ap.get("running"):
+                res = _start_autoparse(state, {"mode": "internet", "deep": True})
+                if res.get("ok"):
+                    state.add_log("info", f"Пул автосбора: живых {alive} < {POOL_MIN_ALIVE} — запущен автодобор")
+                else:
+                    state.add_log("warn", f"Пул автосбора: автодобор не запущен: {res.get('error')}")
+        except Exception as exc:
+            state.add_log("error", f"Пул автосбора: {exc}")
+
+
 def auto_updater_loop(state):
     while True:
         time.sleep(60)
@@ -1238,6 +1304,10 @@ def auto_updater_loop(state):
                 _cleanup_dead(state)
             except Exception:
                 pass
+            try:
+                _pool_maintenance(state)
+            except Exception as exc:
+                state.add_log("error", f"Пул автосбора: {exc}")
             try:
                 _active_fallback(state)
             except Exception:
@@ -1453,6 +1523,11 @@ def _start_autoparse(state, opts):
     """Запускает фоновый автосбор и добавляет найденные серверы в NikkiNet."""
     def on_done(servers):
         added = add_servers(state, servers, source="autoparse")
+        if added:
+            try:
+                enrich_countries(state, added)
+            except Exception:
+                pass
         if added and state.reloader:
             state.reloader.request()
         save_state(state)
