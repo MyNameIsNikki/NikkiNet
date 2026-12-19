@@ -63,7 +63,8 @@ SERVER_FIELDS = [
     "obfs", "obfs_password", "up", "down", "alpn", "allow_insecure", "congestion_control",
     "privkey", "peer_pubkey", "local_addrs", "reserved", "mtu",
     "dead_count", "last_fail_ts", "quarantined",
-    "score", "stable",
+    "score", "stable", "stable_rounds", "seen_runs", "last_test_ts",
+    "speed_kbps", "leak", "targets_ok", "targets_total",
 ]
 
 try:
@@ -116,6 +117,23 @@ def _norm_server(s):
         d["last_fail_ts"] = 0.0
     d["quarantined"] = bool(d.get("quarantined"))
     d["stable"] = bool(d.get("stable"))
+    for f in ("stable_rounds", "seen_runs", "targets_ok", "targets_total"):
+        try:
+            d[f] = max(0, int(d.get(f) or 0))
+        except (TypeError, ValueError):
+            d[f] = 0
+    for f in ("last_test_ts",):
+        try:
+            d[f] = float(d.get(f) or 0.0)
+        except (TypeError, ValueError):
+            d[f] = 0.0
+    if d.get("speed_kbps") is not None:
+        try:
+            d["speed_kbps"] = float(d["speed_kbps"])
+        except (TypeError, ValueError):
+            d["speed_kbps"] = None
+    if d.get("leak") is not None:
+        d["leak"] = bool(d["leak"])
     try:
         d["score"] = float(d.get("score") or 0.0)
     except (TypeError, ValueError):

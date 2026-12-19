@@ -47,7 +47,17 @@ HISTORY_FILE = os.path.join(BASE_DIR, "autoparse-history.json")
 SOURCES_CACHE_FILE = os.path.join(BASE_DIR, "autoparse-sources.json")
 
 # Порог задержки и таймаут глубокой проверки — переопределяются из opts запуска.
-_RUNTIME = {"cutoff_ms": DEFAULT_CUTOFF_MS, "deep_timeout": DEFAULT_DEEP_TIMEOUT}
+_RUNTIME = {"cutoff_ms": DEFAULT_CUTOFF_MS, "deep_timeout": DEFAULT_DEEP_TIMEOUT,
+            "extra_targets": None, "speed_test": False, "leak_check": False}
+
+# Дополнительные цели глубокой проверки (кроме основной example.com)
+EXTRA_TARGETS = (
+    ("www.gstatic.com", "80", "/generate_204"),
+    ("cp.cloudflare.com", "80", "/generate_204"),
+)
+DEFAULT_MULTI_TARGET = True
+DEFAULT_SPEED_TEST = True
+DEFAULT_LEAK_CHECK = True
 
 # Проверенные публичные источники (обновлено 19.12.2026)
 SOURCES = [
@@ -523,16 +533,33 @@ def _tcp_filter(cands, workers, timeout):
 def _deep_one(s):
     try:
         res = singbox.test_outbound(
-            s, timeout=_RUNTIME["deep_timeout"], tls_check=True)
+            s, timeout=_RUNTIME["deep_timeout"], tls_check=True,
+            extra_targets=_RUNTIME.get("extra_targets"),
+            speed_test=bool(_RUNTIME.get("speed_test")),
+            leak_check=bool(_RUNTIME.get("leak_check"))
+            and s.get("type") in ("http", "https", "socks"))
     except Exception as exc:
         return False, str(exc)[:80]
     ok = (bool(res.get("ok")) and bool(res.get("tls_ok"))
           and (res.get("latency_ms") or 10 ** 9) <= _RUNTIME["cutoff_ms"])
+    err = res.get("error") or ""
+    tok = res.get("targets_ok")
+    ttot = res.get("targets_total")
+    if ok and ttot and tok is not None and tok < 2:
+        ok = False
+        err = "мало доступных целей: %s/%s" % (tok, ttot)
     s["latency"] = int(res["latency_ms"]) if ok else None
     s["latency_ok"] = ok
     s["tested"] = True
     s["tls_ok"] = bool(res.get("tls_ok")) if ok else False
-    return ok, res.get("error") or ""
+    if tok is not None:
+        s["targets_ok"] = tok
+        s["targets_total"] = ttot
+    if res.get("speed_kbps") is not None:
+        s["speed_kbps"] = res.get("speed_kbps")
+    if res.get("leak") is not None:
+        s["leak"] = bool(res.get("leak"))
+    return ok, err
 
 
 def _quality_score(s, stats):
@@ -546,6 +573,24 @@ def _quality_score(s, stats):
         score *= 1.15
     rounds = int(s.get("stable_rounds") or 1)
     score *= 1.0 + min(rounds - 1, 4) * 0.05
+    # Скорость отдачи (если измерена)
+    try:
+        speed = float(s.get("speed_kbps") or 0.0)
+    except (TypeError, ValueError):
+        speed = 0.0
+    if speed > 0:
+        score *= 1.0 + min(speed / 2000.0, 1.0) * 0.2
+    # Дополнительные цели проверки: чем больше доступно, тем надёжнее
+    try:
+        tok = int(s.get("targets_ok") or 0)
+        ttot = int(s.get("targets_total") or 0)
+    except (TypeError, ValueError):
+        tok = ttot = 0
+    if ttot > 1 and tok:
+        score *= 0.85 + 0.15 * (tok / float(ttot))
+    # Прокси, добавляющие заголовки утечки, штрафуются
+    if s.get("leak"):
+        score *= 0.7
     runs = int(s.get("seen_runs") or 0)
     score *= 1.0 + min(runs, 10) * 0.15
     score *= 1.0 + 5.0 * _source_score(_source_name(s), stats)
@@ -1106,6 +1151,10 @@ def _worker(opts, on_done):
         _RUNTIME["cutoff_ms"] = max(200, min(15000, int(opts.get("cutoff_ms") or DEFAULT_CUTOFF_MS)))
         _RUNTIME["deep_timeout"] = max(2.0, min(30.0, float(opts.get("deep_timeout") or DEFAULT_DEEP_TIMEOUT)))
         verify_twice = bool(opts.get("verify_twice", DEFAULT_VERIFY_TWICE))
+        _RUNTIME["extra_targets"] = (list(EXTRA_TARGETS)
+                                     if opts.get("multi_target", DEFAULT_MULTI_TARGET) else None)
+        _RUNTIME["speed_test"] = bool(opts.get("speed_test", DEFAULT_SPEED_TEST))
+        _RUNTIME["leak_check"] = bool(opts.get("leak_check", DEFAULT_LEAK_CHECK))
         try:
             verify_rounds = max(1, min(5, int(opts.get("verify_rounds") or DEFAULT_VERIFY_ROUNDS)))
         except (TypeError, ValueError):

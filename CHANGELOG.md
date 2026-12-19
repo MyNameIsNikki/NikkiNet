@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.5.2 — 2026-12-20
+
+- **Многоцелевая проверка узлов**: кроме основной цели (example.com HTTP+TLS)
+  через тот же процесс sing-box проверяются `www.gstatic.com/generate_204` и
+  `cp.cloudflare.com/generate_204`; узел отбрасывается, если доступна меньше
+  чем 2 цели из 3 (`targets_ok`/`targets_total`).
+- **Замер скорости отдачи** (`speed_kbps`): через HTTPS-туннель качается 64 КБ
+  с `speed.cloudflare.com/__down`; в score даёт бонус до +20%.
+- **Проверка утечек заголовков** для HTTP/HTTPS/SOCKS (`leak`): через
+  `httpbin.org/get` проверяется наличие `X-Forwarded-For`/`Via`/`Forwarded`;
+  узлы с утечкой штрафуются (×0.7 в score).
+- HTTPS через CONNECT для HTTP-прокси по-прежнему обязателен (TLS-проверка).
+- Новые поля сохраняются в состоянии (`speed_kbps`, `leak`, `targets_ok`,
+  `targets_total`, `stable_rounds`, `seen_runs`, `last_test_ts`).
+- Опции запуска: `multi_target`, `speed_test`, `leak_check` (по умолчанию все
+  включены).
+
 ## 1.5.1 — 2026-12-20
 
 - **Фоновое поддержание пула автосбора** (`_pool_maintenance` в `proxy_app.py`):

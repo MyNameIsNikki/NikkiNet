@@ -978,7 +978,133 @@ def _release_test_port(p):
         _test_ports_in_use.discard(p)
 
 
-def test_outbound(server, timeout=15, tls_check=False):
+def _local_connect_tunnel(local_port, host, port, timeout):
+    """Открывает CONNECT-туннель через локальный mixed-порт sing-box."""
+    sock = socket.create_connection(("127.0.0.1", local_port), timeout=timeout)
+    sock.settimeout(timeout)
+    sock.sendall(("CONNECT %s:%d HTTP/1.1\r\nHost: %s:%d\r\n\r\n"
+                  % (host, port, host, port)).encode())
+    resp = b""
+    while b"\r\n\r\n" not in resp:
+        chunk = sock.recv(4096)
+        if not chunk:
+            break
+        resp += chunk
+    if b" 200 " not in resp.split(b"\r\n", 1)[0]:
+        try:
+            sock.close()
+        except Exception:
+            pass
+        raise RuntimeError("CONNECT не удался")
+    return sock
+
+
+def _probe_http_target(local_port, host, port, path, timeout):
+    """Проверяет HTTP-цель через локальный прокси. Возвращает статус или None."""
+    sock = None
+    try:
+        sock = _local_connect_tunnel(local_port, host, port, timeout)
+        sock.sendall(("GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n"
+                      "User-Agent: NikkiNet-Check/1.0\r\n\r\n" % (path, host)).encode())
+        ans = b""
+        while b"\r\n\r\n" not in ans:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            ans += chunk
+        first = ans.split(b"\r\n", 1)[0].decode("latin-1", "ignore")
+        if first.startswith("HTTP/"):
+            parts = first.split(" ", 2)
+            if len(parts) >= 2 and parts[1][:1] in ("2", "3"):
+                return parts[1]
+        return None
+    except Exception:
+        return None
+    finally:
+        if sock:
+            try:
+                sock.close()
+            except Exception:
+                pass
+
+
+def _measure_tls_download(local_port, timeout):
+    """Качает небольшой файл через HTTPS-туннель и возвращает Кбит/с."""
+    import time as _t
+    sock = None
+    wrapped = None
+    try:
+        sock = _local_connect_tunnel(local_port, "speed.cloudflare.com", 443, timeout)
+        ctx = ssl.create_default_context()
+        wrapped = ctx.wrap_socket(sock, server_hostname="speed.cloudflare.com")
+        sock = None
+        wrapped.settimeout(timeout)
+        wrapped.sendall(
+            b"GET /__down?bytes=65536 HTTP/1.1\r\nHost: speed.cloudflare.com\r\n"
+            b"Connection: close\r\nUser-Agent: NikkiNet-Check/1.0\r\n\r\n")
+        start = _t.time()
+        data = b""
+        while len(data) < 65536 + 512:
+            chunk = wrapped.recv(16384)
+            if not chunk:
+                break
+            data += chunk
+        elapsed = max(0.001, _t.time() - start)
+        head, sep, body = data.partition(b"\r\n\r\n")
+        if not sep or not head.startswith(b"HTTP/") or b" 200 " not in head.split(b"\r\n", 1)[0]:
+            return None
+        if len(body) < 8192:
+            return None
+        return round(len(body) * 8 / 1000.0 / elapsed, 1)
+    except Exception:
+        return None
+    finally:
+        for s in (wrapped, sock):
+            if s:
+                try:
+                    s.close()
+                except Exception:
+                    pass
+
+
+def _check_header_leak(local_port, timeout):
+    """Проверяет, добавляет ли прокси клиентские заголовки утечки (httpbin /get)."""
+    sock = None
+    try:
+        sock = _local_connect_tunnel(local_port, "httpbin.org", 80, timeout)
+        sock.sendall(
+            b"GET /get HTTP/1.1\r\nHost: httpbin.org\r\nConnection: close\r\n"
+            b"User-Agent: NikkiNet-Check/1.0\r\nAccept: application/json\r\n\r\n")
+        data = b""
+        while b"\r\n\r\n" not in data:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            data += chunk
+        head, sep, body = data.partition(b"\r\n\r\n")
+        if not sep or b" 200 " not in head.split(b"\r\n", 1)[0]:
+            return None
+        while len(body) < 16384:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            body += chunk
+        text = body.decode("utf-8", "ignore").lower()
+        if '"headers"' not in text:
+            return None
+        return bool('"x-forwarded-for"' in text or '"via"' in text or '"forwarded"' in text)
+    except Exception:
+        return None
+    finally:
+        if sock:
+            try:
+                sock.close()
+            except Exception:
+                pass
+
+
+def test_outbound(server, timeout=15, tls_check=False, extra_targets=None,
+                  speed_test=False, leak_check=False):
     tag = "test-" + str(random.randint(1000, 9999))
     port = _acquire_test_port()
     ob = build_outbound(server, tag)
@@ -1100,13 +1226,41 @@ def test_outbound(server, timeout=15, tls_check=False):
                 tstatus = tfirst.split(" ", 2)[1] if len(tfirst.split(" ", 2)) >= 2 else "0"
                 if not (tstatus.startswith("2") or tstatus.startswith("3")):
                     return {"ok": False, "error": "TLS HTTP %s" % tstatus}
-                return {
+                result = {
                     "ok": True,
                     "latency_ms": latency,
                     "status": status,
                     "tls_ok": True,
                     "tls_ms": round((time.time() - tls_start) * 1000, 1),
                 }
+                # Дополнительные проверки (выполняются в том же процессе sing-box)
+                if extra_targets:
+                    ok_targets = 1
+                    for tgt in extra_targets:
+                        try:
+                            thost, tport, tpath = tgt
+                            st = _probe_http_target(port, thost, int(tport), tpath, timeout)
+                            if st:
+                                ok_targets += 1
+                        except Exception:
+                            pass
+                    result["targets_ok"] = ok_targets
+                    result["targets_total"] = 1 + len(extra_targets)
+                if speed_test:
+                    try:
+                        kbps = _measure_tls_download(port, min(float(timeout), 8.0))
+                        if kbps is not None:
+                            result["speed_kbps"] = kbps
+                    except Exception:
+                        pass
+                if leak_check:
+                    try:
+                        leak = _check_header_leak(port, min(float(timeout), 6.0))
+                        if leak is not None:
+                            result["leak"] = bool(leak)
+                    except Exception:
+                        pass
+                return result
             except Exception as exc:
                 return {"ok": False, "error": "TLS: %s" % str(exc)[:80]}
             finally:
