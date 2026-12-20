@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#070b18"/>
+      <stop offset="0.55" stop-color="#101a3a"/>
+      <stop offset="1" stop-color="#1b0b2e"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset="0.5" stop-color="#8b5cf6"/>
+      <stop offset="1" stop-color="#f472b6"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="10" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="1280" height="640" fill="url(#bg)"/>
+  <g opacity="0.12" stroke="#38bdf8" stroke-width="1">
+    <path d="M0 80 H1280 M0 160 H1280 M0 240 H1280 M0 320 H1280 M0 400 H1280 M0 480 H1280 M0 560 H1280"/>
+    <path d="M80 0 V640 M240 0 V640 M400 0 V640 M560 0 V640 M720 0 V640 M880 0 V640 M1040 0 V640 M1200 0 V640"/>
+  </g>
+  <g opacity="0.30">
+    <circle cx="1080" cy="140" r="170" fill="#8b5cf6"/>
+    <circle cx="1190" cy="470" r="130" fill="#22d3ee"/>
+    <circle cx="140" cy="520" r="120" fill="#f472b6"/>
+  </g>
+  <g transform="translate(0 120)">
+    <g font-family="Segoe UI, Arial, sans-serif" fill="#f8fafc">
+      <text x="72" y="92" font-size="20" letter-spacing="6" fill="#67e8f9">WINDOWS PROXY MANAGER · SING-BOX ENGINE</text>
+      <text x="68" y="192" font-size="104" font-weight="800" filter="url(#glow)">NikkiNet</text>
+      <rect x="72" y="222" width="420" height="6" rx="3" fill="url(#accent)"/>
+      <text x="72" y="278" font-size="28" fill="#cbd5e1">One-click smart auto-collection of working proxy nodes</text>
+      <text x="72" y="318" font-size="22" fill="#94a3b8">87+ sources · GitHub &amp; Telegram discovery · 3-round sing-box verification · live failover</text>
+    </g>
+    <g transform="translate(980 60)">
+      <rect width="230" height="280" rx="22" fill="#0b1224" stroke="#334155"/>
+      <rect x="18" y="20" width="194" height="34" rx="10" fill="#111c38"/>
+      <circle cx="38" cy="37" r="6" fill="#22c55e"/>
+      <text x="54" y="43" font-family="Segoe UI, Arial" font-size="15" fill="#e2e8f0">sing-box · running</text>
+      <g font-family="Segoe UI, Arial" font-size="14">
+        <rect x="18" y="66" width="194" height="42" rx="10" fill="#13213f"/>
+        <text x="32" y="92" fill="#67e8f9">▶ Auto-collect from internet</text>
+        <rect x="18" y="116" width="194" height="30" rx="8" fill="#0f1a31"/>
+        <text x="32" y="136" fill="#94a3b8">found 6 124 · TCP 1 208</text>
+        <rect x="18" y="152" width="194" height="30" rx="8" fill="#0f1a31"/>
+        <text x="32" y="172" fill="#94a3b8">verified 412 · stable 187</text>
+        <rect x="18" y="188" width="140" height="10" rx="5" fill="#1e293b"/>
+        <rect x="18" y="188" width="104" height="10" rx="5" fill="url(#accent)"/>
+        <rect x="18" y="214" width="194" height="46" rx="10" fill="#13213f"/>
+        <text x="32" y="235" fill="#a7f3d0">★ 1842</text>
+        <text x="104" y="235" fill="#e2e8f0">vless · NL</text>
+        <text x="32" y="252" fill="#94a3b8">latency 86 ms · 2.4 Mbps</text>
+      </g>
+    </g>
+  </g>
+  <g font-family="Segoe UI, Arial, sans-serif" text-anchor="middle">
+    <text x="640" y="590" font-size="26" font-weight="700" fill="#e2e8f0">github.com/MyNameIsNikki/NikkiNet</text>
+    <text x="640" y="618" font-size="17" fill="#94a3b8">Local panel · TUN mode · live failover · Android app · MIT License</text>
+  </g>
+</svg>
