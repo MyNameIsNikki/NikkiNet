@@ -8,6 +8,7 @@
   <a href="https://github.com/MyNameIsNikki/NikkiNet/actions"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/MyNameIsNikki/NikkiNet/tests.yml?label=tests"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0ea5e9">
   <img alt="Python" src="https://img.shields.io/badge/python-3.8%2B%20stdlib-3776AB">
+  <a href="https://github.com/MyNameIsNikki/NikkiNet/discussions"><img alt="Discussions" src="https://img.shields.io/github/discussions/MyNameIsNikki/NikkiNet?color=22c55e"></a>
   <a href="https://github.com/MyNameIsNikki/NikkiNet/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/MyNameIsNikki/NikkiNet?style=social"></a>
 </p>
 
