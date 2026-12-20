@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#060913"/><stop offset="1" stop-color="#120b24"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="720" fill="url(#bg)"/>
+  <rect x="40" y="32" width="1120" height="656" rx="18" fill="#0b1224" stroke="#263352"/>
+  <!-- header -->
+  <circle cx="72" cy="68" r="7" fill="#f87171"/><circle cx="96" cy="68" r="7" fill="#fbbf24"/><circle cx="120" cy="68" r="7" fill="#34d399"/>
+  <text x="150" y="74" font-size="16" fill="#94a3b8">NikkiNet · 127.0.0.1:8000</text>
+  <rect x="960" y="52" width="176" height="32" rx="16" fill="#10281f" stroke="#34d399"/>
+  <circle cx="980" cy="68" r="5" fill="#34d399"/>
+  <text x="994" y="73" font-size="14" fill="#a7f3d0">Proxy running · :8888</text>
+
+  <!-- left: autoparse card -->
+  <rect x="64" y="104" width="540" height="290" rx="14" fill="#0f1a31" stroke="#22d3ee"/>
+  <text x="86" y="140" font-size="19" font-weight="700" fill="#67e8f9">Auto-collect from the internet</text>
+  <rect x="86" y="158" width="214" height="38" rx="10" fill="url(#bar)"/>
+  <text x="104" y="183" font-size="15" font-weight="700" fill="#06121f">▶ Collect from internet</text>
+  <rect x="314" y="158" width="150" height="38" rx="10" fill="#16233f" stroke="#334155"/>
+  <text x="332" y="183" font-size="15" fill="#e2e8f0">From lists</text>
+  <rect x="478" y="158" width="104" height="38" rx="10" fill="#2a1520" stroke="#f472b6"/>
+  <text x="496" y="183" font-size="15" fill="#f9a8d4">■ Stop</text>
+  <text x="86" y="228" font-size="14" fill="#94a3b8">Latency limit, ms   [ 1500 ]    Verify nodes   [ 1500 ]    ☑ Stability check  [ 3 ]</text>
+  <rect x="86" y="246" width="496" height="86" rx="10" fill="#081020" stroke="#1e293b"/>
+  <g font-family="Consolas, monospace" font-size="13" fill="#7dd3fc">
+    <text x="100" y="270">github search 'topic:vless': repos +10</text>
+    <text x="100" y="290">telegram v2ray_configs: 204</text>
+    <text x="100" y="310">TCP-alive: 1208 of 6124 · deep check 1500 ...</text>
+    <text x="100" y="330" fill="#86efac">done: working 412, added 187 (stable 3/3)</text>
+  </g>
+  <text x="86" y="362" font-size="13" fill="#64748b">Sources: 87 curated · 34 seeds · GitHub Search · 21 Telegram channels · auto-discovered</text>
+
+  <!-- right: state card -->
+  <rect x="628" y="104" width="508" height="290" rx="14" fill="#0f1a31" stroke="#8b5cf6"/>
+  <text x="650" y="140" font-size="19" font-weight="700" fill="#c4b5fd">Connection &amp; routing</text>
+  <g font-size="15" fill="#cbd5e1">
+    <rect x="650" y="160" width="464" height="42" rx="10" fill="#13213f"/>
+    <circle cx="672" cy="181" r="6" fill="#34d399"/><text x="690" y="186">System proxy · enabled</text>
+    <rect x="650" y="212" width="464" height="42" rx="10" fill="#13213f"/>
+    <circle cx="672" cy="233" r="6" fill="#34d399"/><text x="690" y="238">TUN mode · sing-box</text>
+    <rect x="650" y="264" width="464" height="42" rx="10" fill="#13213f"/>
+    <circle cx="672" cy="285" r="6" fill="#fbbf24"/><text x="690" y="290">AI mode · 47 domains via proxy + DoH</text>
+    <rect x="650" y="316" width="464" height="42" rx="10" fill="#13213f"/>
+    <circle cx="672" cy="337" r="6" fill="#34d399"/><text x="690" y="342">Autoparse schedule · every 6 h</text>
+  </g>
+
+  <!-- bottom: servers -->
+  <rect x="64" y="414" width="1072" height="250" rx="14" fill="#0f1a31" stroke="#334155"/>
+  <text x="86" y="450" font-size="19" font-weight="700" fill="#f8fafc">Servers</text>
+  <rect x="700" y="426" width="190" height="34" rx="9" fill="#13213f" stroke="#334155"/>
+  <text x="716" y="448" font-size="14" fill="#cbd5e1">Protocol: All ▾</text>
+  <rect x="904" y="426" width="210" height="34" rx="9" fill="#13213f" stroke="#334155"/>
+  <text x="920" y="448" font-size="14" fill="#cbd5e1">Sort: by score ▾</text>
+  <g font-size="14">
+    <rect x="86" y="476" width="1028" height="38" rx="8" fill="#12203b"/>
+    <text x="104" y="500" fill="#34d399">● active</text><text x="210" y="500" fill="#e2e8f0">vless · Germany</text>
+    <text x="470" y="500" fill="#e2e8f0">84 ms</text><text x="570" y="500" fill="#fbbf24">★ 1842</text>
+    <text x="700" y="500" fill="#93c5fd">stable 3/3 · speed 2.4 Mbps · targets 3/3</text>
+    <rect x="86" y="520" width="1028" height="38" rx="8" fill="#0d1729"/>
+    <text x="104" y="544" fill="#94a3b8">○</text><text x="210" y="544" fill="#e2e8f0">trojan · Netherlands</text>
+    <text x="470" y="544" fill="#e2e8f0">112 ms</text><text x="570" y="544" fill="#fbbf24">★ 1610</text>
+    <text x="700" y="544" fill="#93c5fd">stable 3/3 · speed 1.8 Mbps · targets 3/3</text>
+    <rect x="86" y="564" width="1028" height="38" rx="8" fill="#12203b"/>
+    <text x="104" y="588" fill="#94a3b8">○</text><text x="210" y="588" fill="#e2e8f0">hysteria2 · Finland</text>
+    <text x="470" y="588" fill="#e2e8f0">97 ms</text><text x="570" y="588" fill="#fbbf24">★ 1577</text>
+    <text x="700" y="588" fill="#93c5fd">stable 3/3 · speed 3.1 Mbps · targets 2/3</text>
+    <rect x="86" y="608" width="1028" height="38" rx="8" fill="#0d1729"/>
+    <text x="104" y="632" fill="#94a3b8">○</text><text x="210" y="632" fill="#e2e8f0">vmess · USA</text>
+    <text x="470" y="632" fill="#e2e8f0">143 ms</text><text x="570" y="632" fill="#fbbf24">★ 1402</text>
+    <text x="700" y="632" fill="#93c5fd">stable 2/3 · speed 1.1 Mbps · targets 3/3</text>
+  </g>
+</svg>

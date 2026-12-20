@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Releases & downloads
+    url: https://github.com/MyNameIsNikki/NikkiNet/releases/latest
+    about: Download the Windows installer or portable zip

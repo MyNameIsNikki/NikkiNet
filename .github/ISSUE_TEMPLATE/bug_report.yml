@@ -1,0 +1,39 @@
+name: Bug report
+description: Report a problem with NikkiNet
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open panel ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: NikkiNet version
+      placeholder: e.g. 1.5.2
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Windows version
+      placeholder: e.g. Windows 11 24H2
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log lines or screenshots
+      description: Remove any sensitive data (subscription URLs, UUIDs, IPs).
+      render: text

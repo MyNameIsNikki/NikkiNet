@@ -1,264 +1,177 @@
-# NikkiNet
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="NikkiNet — smart proxy manager with auto-collection and sing-box engine" width="100%">
+</p>
 
-Прокси-менеджер для Windows (стиль Nekoray/HApp): локальный смешанный прокси
-**127.0.0.1:8888** (HTTP + SOCKS) на движке sing-box и приложение с интерфейсом управления
-**127.0.0.1:8000**. Чистый Python 3.8+ без внешних зависимостей.
+<p align="center">
+  <a href="https://github.com/MyNameIsNikki/NikkiNet/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/MyNameIsNikki/NikkiNet?color=8b5cf6"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/MyNameIsNikki/NikkiNet?color=22d3ee"></a>
+  <a href="https://github.com/MyNameIsNikki/NikkiNet/actions"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/MyNameIsNikki/NikkiNet/tests.yml?label=tests"></a>
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0ea5e9">
+  <img alt="Python" src="https://img.shields.io/badge/python-3.8%2B%20stdlib-3776AB">
+  <a href="https://github.com/MyNameIsNikki/NikkiNet/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/MyNameIsNikki/NikkiNet?style=social"></a>
+</p>
 
-## Возможности
+**NikkiNet** is a Windows proxy manager built on top of the [sing-box](https://github.com/SagerNet/sing-box) engine. It exposes a local HTTP + SOCKS proxy on `127.0.0.1:8888` and a web control panel on `127.0.0.1:8000`. Its defining feature is a **smart auto-collector**: it gathers public proxy/VPN configurations from dozens of sources, verifies them through a real sing-box connection, scores them, and keeps the best nodes alive automatically — all in the background.
 
-- Серверы VLESS / VMess / Trojan / Shadowsocks / WireGuard / Hysteria2 —
-  вставкой ссылок `vless://…` и им подобных или вручную
-- Подписки с автообновлением и отсевом неработающих серверов
-- Автотест задержек, авто-выбор самого быстрого сервера (в т.ч. по стране)
-- Автоматический сторож соединения: проверка каждые 15 с, перезапуск ядра и
-  переключение на реально рабочий сервер при сбое
-- Правила маршрутизации: домены / ключевые слова / IP — через прокси или напрямую
-- Системный прокси Windows одним кликом; TUN-режим (нужны права администратора)
-- Cloudflare WARP одной кнопкой
-- Доступ из локальной сети: раздача прокси на телефон/другой ПК с логином и паролем
-- Автосбор серверов из GitHub-списков и публичных сайтов прямо из панели
-- AI-режим: 47 доменов ChatGPT/Claude/Gemini/Perplexity и других ИИ-сервисов
-  идут через выбранный прокси, DNS — через DoH; отдельный подбор серверов
-  для ChatGPT и Gemini
-- Автообновление приложения из GitHub Releases (с этой страницы)
+[Русская версия README](README.ru.md)
 
-## Установка (Windows 10/11)
+> **Disclaimer:** free public nodes are not controlled by you. Their owners can see or modify traffic. Do not use them for banking, email, government services or work. For permanent use, run your own VPS or buy a trusted subscription. See [Security & responsible use](#security--responsible-use).
 
-**Способ 1 — установщик (рекомендуется).** Скачайте
-**NikkiNet-Setup-x.y.z.exe** из
-[последнего релиза](https://github.com/MyNameIsNikki/NikkiNet/releases/latest)
-и запустите. Python и все компоненты (sing-box, wintun) уже внутри —
-ничего доустанавливать не нужно. Приложение ставится в
-`C:\Program Files\NikkiNet`, ярлыки появляются на рабочем столе и в меню «Пуск».
+---
 
-**Способ 2 — портативный архив.** Скачайте **NikkiNet-windows-x64.zip**,
-распакуйте архив **целиком** в любую папку (не запускайте файлы из архива!),
-запустите `install.bat` и нажмите «Да» в окне UAC. Если Python не установлен —
-установщик сам скачает и поставит его.
+## Why NikkiNet?
 
-В обоих случаях при запуске панель откроется автоматически:
-http://127.0.0.1:8000 (если порт занят другой программой — 8001, 8002 и т.д.)
+Most proxy clients make you hunt for working configs yourself. NikkiNet does it for you:
 
-Удаление: «Параметры → Приложения → NikkiNet → Удалить» (для установщика)
-или `uninstall.bat` (для архива).
+| | NikkiNet | Typical proxy client |
+|---|---|---|
+| Finds public configs automatically | ✅ 87 curated sources + crawler + GitHub + Telegram | ❌ manual subscription links |
+| Verifies nodes through a real engine | ✅ sing-box HTTP + TLS check | ⚠️ TCP ping only |
+| Multi-target verification | ✅ 3 targets per node | ❌ |
+| Stability testing | ✅ 3 consecutive rounds | ❌ |
+| Longevity history & scoring | ✅ `autoparse-history.json` | ❌ |
+| Measured download speed & header leak check | ✅ | ❌ |
+| Background pool maintenance & auto-replenish | ✅ | ❌ |
+| Automatic failover of the active proxy | ✅ every 15 s | ⚠️ manual |
+| Local panel + TUN mode + AI routing | ✅ | depends |
+| Android app (rebranded sing-box) | ✅ | ❌ |
+
+---
+
+## Features
+
+- **Protocols:** VLESS, VMess, Trojan, Shadowsocks, WireGuard, Hysteria2, TUIC, HTTP(S), SOCKS — via share links, subscriptions, Clash YAML, JSON and base64.
+- **Smart auto-collection** with one button:
+  - 87 curated public sources (GitHub lists, subscriptions, Clash YAML, proxy APIs);
+  - 34 seed sites + 20 search queries (English, Chinese, Persian, Russian);
+  - **GitHub discovery** via Search API (text + `topic:` queries, README configs and up to 30 subscription links per run);
+  - **Telegram discovery** — 21 public channels via `t.me/s/` previews, plus channels auto-discovered from repository READMEs;
+  - successful subscription URLs are cached in `autoparse-sources.json` and reused.
+- **Deep verification:** TCP pre-filter → sing-box tunnel with TLS → latency cut-off (default 1500 ms) → extra HTTP targets (`gstatic`, `cloudflare`) → 64 KB download speed test → `X-Forwarded-For` / `Via` leak check → 3 stability rounds.
+- **Ranking:** each node gets a `score` from latency, protocol, TLS, stability rounds, cross-run longevity and source yield.
+- **Scheduled auto-collection** (every N hours) and **pool maintenance**: dead nodes are quarantined and new ones are collected automatically when the alive pool drops below 12.
+- **Live failover:** a watchdog checks the active proxy every 15 s and switches to a working one on failure.
+- **Routing features:** TUN mode, system proxy, AI mode (47 AI domains via proxy + DoH with no DNS leak), own rules, Cloudflare WARP, log viewing, export.
+- **No third-party dependencies:** Python standard library only. `sing-box.exe` and `wintun.dll` ship inside the installer/portable zip.
+- **Android:** NikkiNet Mobile (cyberpunk-branded sing-box for Android) with config import and APK builds via GitHub Actions.
+
+<p align="center">
+  <img src="docs/assets/panel-preview.svg" alt="NikkiNet panel preview" width="92%">
+</p>
+
+---
+
+## Quick start
+
+### Option 1 — Installer (recommended)
+
+1. Download **`NikkiNet-Setup-x.y.z.exe`** from [Releases](https://github.com/MyNameIsNikki/NikkiNet/releases/latest).
+2. Run it and follow the wizard (Python is not required — sing-box and wintun are bundled).
+3. NikkiNet starts with the panel at **http://127.0.0.1:8000**.
+
+### Option 2 — Portable zip
+
+1. Download **`NikkiNet-windows-x64.zip`** from [Releases](https://github.com/MyNameIsNikki/NikkiNet/releases/latest).
+2. Extract the **entire folder** (do not run from inside the archive).
+3. Run `install.bat` (or `start.bat` to try it immediately).
+
+### First run
+
+1. Open the panel → **Auto-collect** card → click **Collect from internet**.
+2. Wait while sources are fetched and nodes are verified (the log shows progress live).
+3. Working servers appear in the list with `autoparse` source, ranked by `score`.
+4. Enable the proxy (system proxy or TUN mode) and optionally turn on scheduled auto-collection.
+
+---
+
+## How it works
+
+<p align="center">
+  <img src="docs/assets/architecture.svg" alt="NikkiNet pipeline: collect → normalize → verify → rank and keep alive" width="100%">
+</p>
+
+1. **Collect** — parallel fetching of curated sources, crawling seed pages (respecting `robots.txt`), GitHub Search discovery, Telegram channel previews, plus cached working subscriptions.
+2. **Normalize** — parse share links, Clash YAML, base64/JSON subscriptions; drop incomplete configs; deduplicate; prioritize share-type nodes (VLESS/VMess/Trojan/SS/Hysteria2/TUIC).
+3. **Verify** — TCP filter → sing-box tunnel (HTTP + TLS to `example.com`) → extra targets `www.gstatic.com/generate_204` and `cp.cloudflare.com/generate_204` (at least 2 of 3) → speed test via `speed.cloudflare.com` → header leak check via `httpbin.org/get` → 3 consecutive sing-box rounds.
+4. **Rank & keep alive** — compute `score`, keep the best variant per endpoint, enrich country, save history; background maintenance re-tests the pool, quarantines dead nodes, repairs the active server and triggers auto-collection if the alive pool is low.
+
+Default limits (configurable in the panel and clamped by API): 500 configs per source · 6 000 unique candidates · 1 500 nodes deep-checked with 16 workers · 100 crawled pages · latency cut-off 1500 ms.
+
+### Network transparency
+
+NikkiNet contacts only: the public list/subscription sources configured in `netparse.py`, seed sites, search engines, `api.github.com`, `raw.githubusercontent.com`, `t.me`, `httpbin.org`, `speed.cloudflare.com`, and update checks to GitHub Releases. No telemetry is collected.
+
+---
 
 ## Android
 
-Android-клиент **NikkiNet Mobile** собирается из исходников sing-box for Android
-(ветка `v1.14.4`) через GitHub Actions — workflow **Build Android APK**:
+**NikkiNet Mobile** is built from the official sing-box for Android client with a cyberpunk theme:
 
 1. GitHub → Actions → **Build Android APK** → Run workflow.
-2. Готовый файл `NikkiNet-Mobile-1.0.1.apk` появится в артефактах и в релизе
-   `mobile-v1.0.1` (тег создаётся автоматически).
+2. Download `NikkiNet-Mobile-1.0.1.apk` from the `mobile-v1.0.1` release (created automatically).
 
-Что внутри APK: VPN через `VpnService` и sing-box, поддержка vless / vmess /
-trojan / shadowsocks / hysteria2 / tuic, импорт конфигураций и подписок,
-киберпанк-тема NikkiNet (`mobile/theme.py`, `mobile/brand.py`).
-Приложение подписано автоматически сгенерированным keystore из workflow —
-для обновлений поверх старой сборки используйте тот же workflow.
+Supports vless / vmess / trojan / shadowsocks / hysteria2 / tuic, config import (including v2rayNG/SFA export), and the NikkiNet look (`mobile/theme.py`, `mobile/brand.py`).
 
-На компьютере по-прежнему доступен экспорт серверов для любых Android-клиентов
-(v2rayNG, SFA):
+---
 
-- **v2rayNG** — https://github.com/2dust/v2rayNG/releases
-- **SFA (sing-box for Android)** — https://github.com/SagerNet/sing-box-for-android/releases
+## Project structure
 
-Перенос серверов с компьютера (скрипт не требует зависимостей):
+| File | Purpose |
+|---|---|
+| `proxy_app.py` | Core: config/state, local API, proxy lifecycle, failover, pool maintenance, auto-collection |
+| `netparse.py` | Built-in auto-collector: sources, crawler seeds, GitHub/Telegram discovery, verification pipeline, score & history |
+| `singbox.py` | sing-box config generation, outbound testing, TUN/system proxy control |
+| `subs.py` | Subscription parsing: vless/vmess/trojan/ss/hysteria2/tuic/http/socks, Clash YAML, base64 |
+| `webscan.py` | Safe web fetcher (SSRF check), robots-respecting crawler, server extraction |
+| `ui.py` | Embedded web panel (HTML/CSS/JS) |
+| `warp.py`, `appupdate.py`, `version.py` | WARP helper, self-update, version info |
+| `install.bat`, `start.bat`, `uninstall.bat` | Windows helpers |
+| `installer/` | Inno Setup installer build |
+| `parser-app/` | Separate parser app (deprecated duplicate parsers kept for compatibility) |
+| `mobile/` | Android rebrand scripts and theme |
+| `tests/` | Unit tests (`python -m unittest discover -s tests`) |
 
-```bash
-python export_android.py
-```
+---
 
-Он создаёт:
+## Development
 
-- `android/subscriptions.txt` — URL ваших подписок (в клиенте:
-  «Группы» → «+» → Subscription → вставить URL; серверы будут обновляться сами)
-- `android/links.txt` — share-ссылки `vless://`, `vmess://`, `trojan://`,
-  `ss://`, `hysteria2://` по одной в строке (в клиенте: «+» → «Импорт из
-  буфера обмена»)
-
-Публичные HTTP/SOCKS-прокси из бесплатных списков переносятся только через
-подписки. Не используйте их для банков, почты и других чувствительных данных:
-владелец такого прокси технически видит ваш трафик.
-
-## Доступ из локальной сети
-
-По умолчанию прокси слушает только `127.0.0.1` и с других устройств недоступен.
-В панели есть карточка **«Доступ из локальной сети»**:
-
-1. включите переключатель — приложение создаст логин и пароль (их можно изменить);
-2. на телефоне или другом ПК в той же Wi-Fi сети укажите адрес из панели
-   (например, `192.168.1.5:8889`) как **HTTP-прокси** и введите логин/пароль;
-3. для SOCKS5-клиентов — тот же адрес, тип SOCKS5, авторизация по логину/паролю.
-
-Порт открывается правилом брандмауэра **только для локальной подсети**
-(`LocalSubnet`). Без логина и пароля режим не включается — открытого прокси не
-будет. Интерфейс приложения (порт 8000) по-прежнему доступен только с этого компьютера.
-Чтобы выключить, снимите переключатель: правило брандмауэра удаляется, прокси
-снова слушает только `127.0.0.1`.
-
-## Стабильность соединения
-
-Приложение следит за соединением в фоне:
-
-- каждые 15 секунд проверяет, что sing-box слушает `127.0.0.1:8888` и реально
-  пропускает HTTPS-трафик;
-- если ядро упало, зависло или перестало открывать порт — перезапускает его
-  (пауза между попытками растёт до 30 секунд, до 8 попыток за 5 минут);
-- если активный сервер два раза подряд не ответил — проверяет до 10 кандидатов
-  и переключается на реально рабочий, по возможности из той же страны;
-- если системный прокси Windows выключили извне — включает его обратно;
-- если порт интерфейса 8000 занят другой программой — открывает панель на 8001,
-  8002 и так далее.
-
-## Автосбор серверов из интернета
-
-В панели есть карточка **«Автосбор серверов из интернета»** с двумя кнопками:
-
-- **Собрать из интернета** — обходит GitHub-списки, публичные сайты из
-  `netparse.py` (раздел `SEEDS`) и результаты поиска (DuckDuckGo, Bing,
-  Mojeek), вытаскивает ссылки `vless://`, `vmess://`, `trojan://`, `ss://`,
-  `hysteria2://`, `tuic://` и адреса `ip:port`;
-- **Собрать из списков** — только GitHub- и веб-списки, без обхода сайтов.
-
-Галочка **«Проверять через sing-box»** включает настоящую проверку: каждый
-кандидат подключается через sing-box, должен отдать реальный HTTP-ответ и
-пройти проверку HTTPS с проверкой сертификата (по умолчанию не дольше
-1500 мс). Неполные конфиги (без uuid/пароля) отбрасываются сразу, а
-share-конфиги получают приоритет при глубокой проверке. Без галочки
-остаётся только TCP-отклик — такие адреса часто не работают как прокси,
-поэтому галочку лучше не снимать.
-
-Рядом с кнопками можно настроить порог задержки (мс), число проверяемых
-узлов, таймаут sing-box и проверку долговечности: узел должен успешно
-пройти sing-box несколько раз подряд (по умолчанию 3, настраивается 2–5).
-Рабочие серверы ранжируются по score (скорость, тип, TLS, стабильность,
-история живучести между запусками в `autoparse-history.json`, история
-источника), и лучшие попадают в список первыми. Галочка
-**«Автосбор по расписанию»** запускает сбор в фоне каждые N часов
-(настройка хранится в `config.json`).
-
-Сбор идёт в фоне, прогресс и журнал видны в карточке; рабочие серверы
-автоматически добавляются в список с источником `autoparse` и не дублируются.
-Если у одного адреса несколько вариантов, после проверки остаётся лучший.
-Обход сайтов соблюдает `robots.txt`, ограничен по глубине и количеству
-страниц, поисковики используются как дополнительный источник (многие блокируют
-автоматические запросы, поэтому `SEEDS` остаются основой).
-
-Кроме 87 статических источников и 34 seed-сайтов запуск в режиме «из интернета»
-дополнительно делает:
-
-- **GitHub-разведку** через Search API: пул из 18 запросов (текстовые и по
-  темам `topic:v2ray`, `topic:vless`, `topic:clash`, `topic:hysteria2`,
-  `topic:free-proxy`, `topic:shadowsocks` и др.), за запуск берётся случайная
-  выборка из 6 (лимит анонимного API — 10 запросов/мин). Читает README
-  найденных репозиториев, достаёт из них конфиги и до 30 ссылок на подписки;
-- **обход публичных Telegram-каналов** (`TG_CHANNELS`, 21 канал через веб-превью
-  `t.me/s/…`): забирает конфиги из постов. Плюс динамически добавляет каналы,
-  ссылки на которые встретились в README репозиториев (до 20 за запуск).
-
-Лимиты по умолчанию подняты: до 500 конфигов с источника, 6000 уникальных
-кандидатов, 1500 узлов на глубокую проверку через sing-box (16 потоков),
-100 страниц обхода сайтов. Всё это настраивается в карточке автосбора и
-ограничивается в API (`/api/parse/start`).
-
-Дополнительно:
-
-- страницы с Clash YAML (`proxies:`) разбираются на vless/vmess/trojan/ss/
-  hysteria2/tuic вместе с ws/grpc-транспортом, Reality и SNI;
-- «голые» `ip:port` берутся только со страниц про прокси/VPN, а служебные
-  порты (DNS, RDP, SMB, базы данных) отбрасываются;
-- урожайность источников запоминается в `autoparse-stats.json`: источники,
-  которые уже давали рабочих серверов, чаще попадают в глубокую проверку.
-
-
-
-> Бесплатные узлы из публичных списков не контролируются вами: владелец узла
-> может видеть и подменять трафик. Не используйте их для банков, почты,
-> госуслуг и работы. Для постоянного использования берите свой VPS или
-> доверенную платную подписку.
-
-## AI-режим
-
-В карточке «Режим и переключатели» включите **«AI-режим (ИИ через прокси)»**.
-Приложение добавляет правила: 47 доменов ИИ-сервисов (OpenAI/ChatGPT,
-Anthropic/Claude, Gemini, Perplexity, Copilot, Midjourney, Hugging Face,
-xAI/Grok, DeepSeek, Mistral, Groq и др.) направляются через прокси.
-DNS для этих доменов резолвится через DoH (1.1.1.1) с выходом через тот же
-прокси, чтобы не было утечки запросов. Ваши собственные правила имеют
-приоритет: если домен явно отправлен напрямую или в блок, AI-режим его не
-перехватит.
-
-Для ChatGPT и Gemini можно выбрать **разные серверы**: нажмите
-**«Подобрать»** рядом с «Сервер для ИИ». Проверка идёт по адресам
-`chatgpt.com`, `auth.openai.com`, `gemini.google.com` и
-`accounts.google.com`; подбирается самый быстрый сервер отдельно для
-ChatGPT и отдельно для Gemini, результат сохраняется в `config.json`.
-Проверка занимает несколько минут, потому что каждый кандидат запускается
-в отдельном экземпляре sing-box.
-
-Ответ Cloudflare `403` с заголовком **«Just a moment...»** — это не блокировка,
-а JS-проверка браузера: откройте сайт в обычном окне и дайте ей пройти.
-Ответ `403 Access denied` или `error 1020` означает, что IP сервера
-заблокирован и он не подходит. Бесплатные публичные прокси часто попадают
-под блокировку ChatGPT, поэтому подбор может не найти сервер для входа;
-тогда нужен собственный VPS или доверенная платная подписка.
-
-> AI-сервисы могут ограничивать доступ по региону и IP, а их правила
-> использования могут запрещать обход. Не вводите пароль от аккаунта через
-> неизвестный публичный прокси: владелец узла видит трафик. Для постоянной
-> работы используйте свой VPS.
-
-## Автообновление
-
-Приложение проверяет релизы в этом репозитории раз в 6 часов и при открытии
-панели. Если найдена версия новее текущей — вверху панели появляется баннер
-«Обновить и перезапустить»: приложение скачивает релиз, заменяет свои файлы
-и перезапускается. **Пользовательские данные (config.json — серверы,
-подписки, настройки) при обновлении не трогаются.** Установщик для
-обновления не нужен — он требуется только для первой установки.
-
-## Для мейнтейнера: как выпустить релиз
-
-Релиз собирается и публикуется автоматически при пуше git-тега:
-
-```bash
-git tag v1.3.8
-git push origin v1.3.8
-```
-
-GitHub Actions скачает sing-box и wintun, соберёт `NikkiNet-windows-x64.zip`
-и `NikkiNet-Setup-x.y.z.exe` (Inno Setup, со встроенным Python) и прикрепит
-оба файла к новому Release. Чтобы установленные копии увидели
-обновление, номер тега без буквы `v` должен быть больше, чем `APP_VERSION`
-в `version.py` (сравнение числовое: `1.10.0` > `1.2.0`).
-
-Локальная сборка установщика (нужен [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
+Requirements: Python 3.8+ (standard library only), `sing-box.exe` and `wintun.dll` in `tools/` for real proxy runs (bundled in release builds).
 
 ```powershell
-python installer/make_icon.py
-./installer/build_dist.ps1 -Version 1.3.8 -Compile
-# результат: installer/Output/NikkiNet-Setup-1.3.8.exe
+python -m unittest discover -s tests -v
+python proxy_app.py
 ```
 
-## Состав
+CI runs `compileall` + unit tests on Python 3.11 and 3.13 (`.github/workflows/tests.yml`) and builds Windows releases/APK on tags.
 
-| Файл | Назначение |
-|---|---|
-| `proxy_app.py` | ядро: состояние, логика, HTTP-API панели |
-| `singbox.py` | генерация конфигов и управление sing-box |
-| `subs.py` | парсер ссылок и подписок |
-| `warp.py` | регистрация Cloudflare WARP |
-| `ui.py` | интерфейс приложения (HTML, открывается в окне Edge/Chrome) |
-| `version.py` | версия приложения + репозиторий обновлений |
-| `appupdate.py` | проверка релизов и самообновление |
-| `netparse.py` | встроенный автосбор серверов (списки + публичные сайты) |
-| `webscan.py` | сканер страниц: ссылки, конфиги, Clash YAML, таблицы, base64 |
-| `parser-app/` | отдельное приложение-парсер с UI и своим установщиком |
-| `mobile/` | Android-клиент: ребрендинг и тема sing-box-for-android (`brand.py`, `theme.py`) |
-| `export_android.py` | экспорт серверов и подписок для Android (v2rayNG/SFA) |
-| `install.bat` / `start.bat` / `uninstall.bat` | установка / запуск / удаление |
-| `installer/nikkinet.iss` | скрипт установщика (Inno Setup) |
-| `installer/build_dist.ps1` | сборка дистрибутива и `NikkiNet-Setup.exe` |
-| `installer/make_icon.py` | генерация иконки, только стандартная библиотека |
+---
 
+## FAQ
+
+**Does it require Python?** No, the installer and portable build include everything needed.
+
+**Why are some nodes slow or dead?** Public free nodes are volatile by nature. NikkiNet mitigates this with multi-round verification, longevity history and background pool maintenance, but no tool can make free nodes permanent.
+
+**Does it work on Linux/macOS?** The core modules are cross-platform Python, but TUN/system proxy integration and release builds currently target Windows.
+
+**Where are settings stored?** `config.json` in the app folder; node history in `autoparse-history.json`; source stats in `autoparse-stats.json`; cached subscription URLs in `autoparse-sources.json` (all gitignored).
+
+---
+
+## Security & responsible use
+
+- Free public nodes can log, modify or inject traffic. Treat them as untrusted networks.
+- Never use public free proxies for banking, personal accounts, work resources or anything sensitive.
+- The app performs certificate-verified TLS checks and a header-leak check, and penalizes proxies that add forwarding headers — but this does not make a free node trustworthy.
+- Auto-collection only fetches publicly available pages, respects `robots.txt`, and blocks private/loopback addresses in discovered URLs.
+- Use the tool in compliance with the laws of your country and the terms of service of networks you connect to.
+
+---
+
+## Contributing
+
+Issues and PRs are welcome. Good first tasks: English/other translations, new verified sources, UI polish, Linux CLI support, tests. See `CHANGELOG.md` for release history.
+
+## License
+
+[MIT](LICENSE) © 2026 NikkiNet Contributors

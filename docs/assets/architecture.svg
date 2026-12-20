@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="660" viewBox="0 0 1200 660" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1224"/><stop offset="1" stop-color="#171030"/>
+    </linearGradient>
+    <linearGradient id="line" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#a78bfa"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="660" fill="url(#g)"/>
+  <text x="60" y="66" font-size="34" font-weight="700" fill="#f8fafc">How NikkiNet works — collection &amp; verification pipeline</text>
+  <text x="60" y="98" font-size="18" fill="#94a3b8">Every run gathers thousands of candidates, then keeps only nodes that pass real sing-box checks.</text>
+
+  <g font-size="16" fill="#e2e8f0">
+    <!-- Stage 1 -->
+    <rect x="60" y="140" width="300" height="190" rx="16" fill="#111c38" stroke="#22d3ee"/>
+    <text x="82" y="176" font-size="20" font-weight="700" fill="#67e8f9">1 · Collect</text>
+    <text x="82" y="212">• 87 curated public sources</text>
+    <text x="82" y="238">• 34 seed sites + 20 search queries</text>
+    <text x="82" y="264">• GitHub Search (fresh repos, README subs)</text>
+    <text x="82" y="290">• 21+ public Telegram channels</text>
+    <text x="82" y="316">• SSD-safe: robots.txt &amp; SSRF guard</text>
+
+    <!-- Stage 2 -->
+    <rect x="440" y="140" width="300" height="190" rx="16" fill="#111c38" stroke="#8b5cf6"/>
+    <text x="462" y="176" font-size="20" font-weight="700" fill="#c4b5fd">2 · Normalize</text>
+    <text x="462" y="212">• Parse vless / vmess / trojan / ss</text>
+    <text x="462" y="238">• hysteria2 / tuic / http / socks</text>
+    <text x="462" y="264">• Clash YAML &amp; base64 subscriptions</text>
+    <text x="462" y="290">• Dedupe + drop incomplete configs</text>
+    <text x="462" y="316">• Up to 6 000 unique candidates</text>
+
+    <!-- Stage 3 -->
+    <rect x="820" y="140" width="320" height="190" rx="16" fill="#111c38" stroke="#f472b6"/>
+    <text x="842" y="176" font-size="20" font-weight="700" fill="#f9a8d4">3 · Verify</text>
+    <text x="842" y="212">• TCP pre-filter (150 workers)</text>
+    <text x="842" y="238">• sing-box TLS test, latency cut-off</text>
+    <text x="842" y="264">• 2–3 extra HTTP targets</text>
+    <text x="842" y="290">• Download speed + header leak check</text>
+    <text x="842" y="316">• 3 consecutive stability rounds</text>
+
+    <line x1="360" y1="235" x2="432" y2="235" stroke="url(#line)" stroke-width="4" marker-end="url(#arrow)"/>
+    <line x1="740" y1="235" x2="812" y2="235" stroke="url(#line)" stroke-width="4" marker-end="url(#arrow)"/>
+
+    <!-- Stage 4 -->
+    <rect x="300" y="430" width="600" height="170" rx="16" fill="#13213f" stroke="#34d399"/>
+    <text x="324" y="468" font-size="20" font-weight="700" fill="#6ee7b7">4 · Rank &amp; keep alive</text>
+    <text x="324" y="504">• score = speed + protocol + TLS + stability + longevity history + source reputation</text>
+    <text x="324" y="532">• Best node per endpoint is kept; new nodes get country enrichment</text>
+    <text x="324" y="560">• Background watchdog re-tests pool, quarantines dead nodes and auto-replenishes</text>
+
+    <path d="M980 330 V392 H900" fill="none" stroke="url(#line)" stroke-width="4" marker-end="url(#arrow)" transform="translate(0 0)"/>
+    <path d="M900 515 H250 V330" fill="none" stroke="url(#line)" stroke-width="4" marker-end="url(#arrow)" opacity="0.55"/>
+
+    <text x="60" y="628" fill="#64748b" font-size="15">NikkiNet · panel 127.0.0.1:8000 · proxy 127.0.0.1:8888 · sing-box engine · Python stdlib only</text>
+  </g>
+</svg>

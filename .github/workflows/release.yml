@@ -25,7 +25,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force tools | Out-Null
-          Invoke-WebRequest "https://github.com/SagerNet/sing-box/releases/download/v1.14.3/sing-box-1.14.3-windows-amd64.zip" -OutFile sb.zip -UseBasicParsing
+          Invoke-WebRequest "https://github.com/SagerNet/sing-box/releases/download/v1.14.10/sing-box-1.14.10-windows-amd64.zip" -OutFile sb.zip -UseBasicParsing
           Expand-Archive sb.zip -DestinationPath sb -Force
           $exe = Get-ChildItem sb -Recurse -Filter sing-box.exe | Select-Object -First 1
           Copy-Item $exe.FullName tools/sing-box.exe
