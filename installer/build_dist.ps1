@@ -40,6 +40,12 @@ Copy-Item (Join-Path $root "install.bat")   (Join-Path $dist "install.bat")   -F
 Copy-Item (Join-Path $root "uninstall.bat") (Join-Path $dist "uninstall.bat") -Force
 Copy-Item (Join-Path $root "README.txt")    (Join-Path $dist "README.txt")    -Force
 Copy-Item (Join-Path $here "nikkinet.ico")  (Join-Path $dist "nikkinet.ico")  -Force
+foreach ($extra in @("LICENSE", "THIRD-PARTY-NOTICES.md", "CHANGELOG.md")) {
+    $src = Join-Path $root $extra
+    if (Test-Path $src) { Copy-Item $src (Join-Path $dist $extra) -Force }
+}
+$licDir = Join-Path $root "LICENSES"
+if (Test-Path $licDir) { Copy-Item $licDir (Join-Path $dist "LICENSES") -Recurse -Force }
 
 # --- tools (sing-box + wintun) ----------------------------------------
 $repoTools = Join-Path $root "tools"
@@ -48,7 +54,7 @@ New-Item -ItemType Directory -Force -Path $repoTools | Out-Null
 $singbox = Join-Path $repoTools "sing-box.exe"
 if (-not (Test-Path $singbox)) {
     $zip = Join-Path $dl "singbox.zip"
-    Get-Download "https://github.com/SagerNet/sing-box/releases/download/v1.14.3/sing-box-1.14.3-windows-amd64.zip" $zip
+    Get-Download "https://github.com/SagerNet/sing-box/releases/download/v1.14.10/sing-box-1.14.10-windows-amd64.zip" $zip
     $tmp = Join-Path $dl "singbox"
     Expand-Archive -Path $zip -DestinationPath $tmp -Force
     $found = Get-ChildItem $tmp -Recurse -Filter "sing-box.exe" | Select-Object -First 1

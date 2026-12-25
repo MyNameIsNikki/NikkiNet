@@ -208,6 +208,7 @@ ADMIN_HTML = """<!DOCTYPE html>
     <span class="tag" id="app-version" title="Версия приложения"></span>
     <span class="tag" id="core-status">движок: ...</span>
     <button class="sm" onclick="reloadCore()">Перезапустить</button>
+    <button class="sm" onclick="window.location='/api/diagnostics'" title="Скачать ZIP с версиями, статусами и логами (секреты вырезаны)">Диагностика</button>
     <button class="sm danger" onclick="appExit()" title="Полностью выключить приложение (прокси и панель)">Выход</button>
   </div>
 </header>
@@ -310,6 +311,7 @@ ADMIN_HTML = """<!DOCTYPE html>
       </div>
       <div class="muted" id="np-status" style="margin-top:8px">Соберёт серверы из GitHub-списков, публичных сайтов, свежих GitHub-репозиториев, Telegram-каналов и seeds.txt, проверит их и добавит рабочие в NikkiNet. Без галочки проверки остаются только TCP-отклики — они часто не работают как прокси.</div>
       <div id="np-log" class="hidden" style="margin-top:8px;max-height:160px;overflow:auto;font-size:11px;white-space:pre-wrap"></div>
+      <div id="np-history" class="muted" style="margin-top:8px;font-size:11px;line-height:1.5"></div>
     </div>
 
     <div class="card">
@@ -467,10 +469,23 @@ async function refresh(){
   document.getElementById('ai-toggle').checked=!!state.ai_mode;
   document.getElementById('np-auto').checked=!!state.auto_parse;
   document.getElementById('np-auto-h').value=state.auto_parse_interval_h||6;
+  loadParseHistory();
   renderAi();
   renderLan();
   renderServers(); renderQC(); renderSubs(); renderRules();
   }catch(e){toast('refresh: '+e.message);}
+}
+async function loadParseHistory(){
+  try{
+    const r=await fetch('/api/parse/history'); const d=await r.json();
+    const el=document.getElementById('np-history'); if(!el) return;
+    const rows=(d.history||[]).slice(-8).reverse();
+    if(!rows.length){el.innerHTML='';return;}
+    el.innerHTML='<div style="margin-bottom:3px">Последние запуски автосбора:</div>'+rows.map(h=>{
+      const dt=new Date((h.ts||0)*1000).toLocaleString();
+      return '<div>'+dt+' — найдено '+(h.found||0)+', TCP '+(h.alive||0)+', рабочих '+(h.working||0)+', добавлено '+(h.added||0)+' ('+(h.duration||0)+' с)</div>';
+    }).join('');
+  }catch(e){}
 }
 function renderServers(){
   const csel=document.getElementById('country-filter');

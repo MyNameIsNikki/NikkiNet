@@ -143,7 +143,35 @@ python -m unittest discover -s tests -v
 python proxy_app.py
 ```
 
-CI runs `compileall` + unit tests on Python 3.11 and 3.13 (`.github/workflows/tests.yml`) and builds Windows releases/APK on tags.
+CI runs `compileall` + unit tests on Python 3.11 and 3.13, plus a `windows-latest`
+integration job that downloads the pinned sing-box and runs live outbound checks
+(`.github/workflows/tests.yml`). Releases and the Android APK are built on tags.
+
+### Hardening & diagnostics (v1.6.0)
+
+- **Local panel protection**: loopback-only `Host` check, same-origin check for
+  `POST`, 4 MB body limit, CSP + `X-Frame-Options`/`nosniff`/`Referrer-Policy`.
+- **Verifiable updates**: release artifacts ship with `*.sha256` files and the
+  updater aborts if the downloaded zip checksum does not match (older releases
+  without a checksum asset still work).
+- **Diagnostics bundle**: the **Diagnostics** button in the panel header (or
+  `GET /api/diagnostics`) downloads a ZIP with versions, statuses, source stats
+  and the last auto-collect runs; passwords, UUIDs and keys are redacted.
+- **Run history**: every collection is persisted to `autoparse-runs.json`
+  (last 50 runs) and the last runs are shown in the auto-collect card.
+- **Third-party compliance**: see `THIRD-PARTY-NOTICES.md` and `LICENSES/`.
+- **Android signing**: supply `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASS`
+  (optionally `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASS`) repository secrets for a
+  persistent release keystore; without them CI generates a throwaway one.
+
+### Measured throughput of one "Collect from internet" run (v1.5.x, test machine)
+
+| Stage | Result |
+| --- | --- |
+| Static sources / seed sites / search queries | 87 / 34 / 20 |
+| GitHub discovery (READMEs + subscription links) | ~154k unique configs, ~110 s |
+| Telegram channels (21 public previews) | ~1,000 configs, ~2 s |
+| Deep sing-box verification budget | up to 1,500 nodes, 16 workers, 3 rounds |
 
 ---
 

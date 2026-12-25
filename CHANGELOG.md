@@ -1,5 +1,50 @@
 # Changelog
 
+## 1.6.0 — 2026-12-25
+
+Production hardening release.
+
+### Security
+- **Local panel**: `Host` must be loopback (DNS-rebinding protection), `POST`
+  requires a same-origin `Origin` when present (CSRF), request bodies are capped
+  at 4 MB (`413`), responses set `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`,
+  `Cross-Origin-Resource-Policy: same-origin`; the panel HTML also sends a
+  restrictive `Content-Security-Policy`.
+- **Update integrity**: the updater now discovers the release's
+  `*.zip.sha256` asset, streams the download through SHA-256 and aborts with an
+  error if the checksum does not match. Release workflow publishes
+  `NikkiNet-windows-x64.zip.sha256` and `NikkiNet-Setup-*.exe.sha256`.
+- **Android signing**: removed the hardcoded keystore password from
+  `android.yml`; CI now uses `ANDROID_KEYSTORE_B64` / `ANDROID_KEYSTORE_PASS`
+  (and optional alias/password) secrets, falling back to an ephemeral random
+  keystore with a warning.
+- **GPL/third-party compliance**: added `THIRD-PARTY-NOTICES.md`,
+  `LICENSES/sing-box-LICENSE.txt`; releases bundle `LICENSE`,
+  `THIRD-PARTY-NOTICES.md`, `CHANGELOG.md` and `LICENSES/`.
+
+### Reliability & observability
+- **Diagnostics bundle**: `GET /api/diagnostics` and the new **Diagnostics**
+  button in the panel header download a ZIP with versions, state, tool status,
+  auto-collect status, source stats and run history; secrets (passwords, UUIDs,
+  keys, tokens) are redacted.
+- **Auto-collect run history**: every run is stored in `autoparse-runs.json`
+  (last 50 runs), exposed at `GET /api/parse/history` and rendered in the
+  auto-collect card.
+- **CI**: new `integration-windows` job downloads the pinned sing-box and
+  runs `tests/test_singbox_live.py` (real SOCKS5 outbound through a local
+  sing-box → direct, with multi-target, speed and header-leak checks).
+- **Tests**: added parser fixtures, panel security, run history and updater
+  integrity tests (30 tests total, live test auto-skips without the binary).
+- `installer/build_dist.ps1` now downloads sing-box v1.14.10 and copies
+  license/notice files into the installer payload.
+
+### Community & docs
+- `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, PR template,
+  Dependabot config (GitHub Actions weekly), `scripts/sync_parser_libs.py`
+  to check/sync shared modules with `parser-app/`.
+- README: hardening notes, diagnostics, compliance, measured throughput table.
+
 ## 1.5.2 — 2026-12-20
 
 - **Многоцелевая проверка узлов**: кроме основной цели (example.com HTTP+TLS)

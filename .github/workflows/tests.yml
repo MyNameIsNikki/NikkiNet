@@ -29,3 +29,29 @@ jobs:
 
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
+
+  integration-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download sing-box and wintun
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force tools | Out-Null
+          Invoke-WebRequest "https://github.com/SagerNet/sing-box/releases/download/v1.14.10/sing-box-1.14.10-windows-amd64.zip" -OutFile sb.zip -UseBasicParsing
+          Expand-Archive sb.zip -DestinationPath sb -Force
+          $exe = Get-ChildItem sb -Recurse -Filter sing-box.exe | Select-Object -First 1
+          Copy-Item $exe.FullName tools/sing-box.exe
+          Invoke-WebRequest "https://www.wintun.net/builds/wintun-0.14.1.zip" -OutFile wt.zip -UseBasicParsing
+          Expand-Archive wt.zip -DestinationPath wt -Force
+          Copy-Item wt/wintun/bin/amd64/wintun.dll tools/wintun.dll
+
+      - name: Run tests including live sing-box integration
+        run: python -m unittest discover -s tests -v

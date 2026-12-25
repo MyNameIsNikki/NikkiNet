@@ -11,6 +11,8 @@ autoparse-history.json
 autoparse-history.json.tmp
 autoparse-sources.json
 autoparse-sources.json.tmp
+autoparse-runs.json
+autoparse-runs.json.tmp
 *.tmp
 .lock
 

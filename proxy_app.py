@@ -11,8 +11,11 @@ import subprocess
 import sys
 import threading
 import time
+import io
+import urllib.parse
 import urllib.request
 import uuid
+import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -1585,13 +1588,52 @@ class AdminHandler(BaseHTTPRequestHandler):
         pass
 
     def _body(self):
-        cl = int(self.headers.get("Content-Length") or 0)
-        if not cl:
+        self._body_too_big = False
+        try:
+            cl = int(self.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError):
+            cl = 0
+        if cl <= 0:
+            return {}
+        # Защита от переполнения памяти: тела запросов к локальной панели
+        # всегда небольшие (настройки, добавление сервера, импорт состояния).
+        max_body = 4 * 1024 * 1024
+        if cl > max_body:
+            self._body_too_big = True
             return {}
         try:
             return json.loads(self.rfile.read(cl).decode("utf-8"))
         except Exception:
             return {}
+
+    def _sec_headers(self):
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+
+    def _host_ok(self):
+        """Только локальные имена: защита от DNS rebinding."""
+        host = (self.headers.get("Host") or "").strip().lower()
+        if not host:
+            return True
+        if host.startswith("["):
+            name = host[1:].split("]", 1)[0]
+        else:
+            name = host.rsplit(":", 1)[0] if ":" in host else host
+        return name in ("127.0.0.1", "localhost", "::1")
+
+    def _origin_ok(self):
+        """POST только со своей страницы (или без Origin — curl/скрипты)."""
+        origin = (self.headers.get("Origin") or "").strip().lower()
+        if not origin or origin == "null":
+            return not origin
+        try:
+            parts = urllib.parse.urlsplit(origin)
+        except Exception:
+            return False
+        return (parts.scheme in ("http", "https")
+                and (parts.hostname or "") in ("127.0.0.1", "localhost", "::1"))
 
     def _json(self, obj, code=200):
         payload = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -1599,16 +1641,27 @@ class AdminHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Cache-Control", "no-store")
+        self._sec_headers()
         self.end_headers()
         self.wfile.write(payload)
 
     def do_GET(self):
         state = self.server.state
+        if not self._host_ok():
+            return self._json({"error": "forbidden host"}, 403)
         if self.path == "/" or self.path.startswith("/index"):
             payload = ADMIN_HTML.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; img-src 'self' data:; "
+                "style-src 'self' 'unsafe-inline'; "
+                "script-src 'self' 'unsafe-inline'; connect-src 'self'; "
+                "frame-ancestors 'none'; base-uri 'none'")
+            self._sec_headers()
             self.end_headers()
             self.wfile.write(payload)
         elif self.path == "/api/state":
@@ -1646,8 +1699,65 @@ class AdminHandler(BaseHTTPRequestHandler):
             data["ai_chat_name"] = (state.server(state.ai_chat_id) or {}).get("name", "")
             data["ai_gemini_name"] = (state.server(state.ai_gemini_id) or {}).get("name", "")
             self._json(data)
+        elif self.path == "/api/diagnostics":
+            self._diagnostics(state)
+        elif self.path == "/api/parse/history":
+            self._json({"history": netparse.history()})
         else:
             self.send_error(404)
+
+    def _diagnostics(self, state):
+        """ZIP с версиями, статусами и журналом; секреты вырезаны."""
+        secret_keys = ("password", "uuid", "token", "secret", "privkey",
+                       "peer_pubkey", "private_key", "pass", "key", "auth")
+
+        def redact(obj):
+            if isinstance(obj, dict):
+                out = {}
+                for k, v in obj.items():
+                    if str(k).lower() in secret_keys:
+                        out[k] = "***" if v else ""
+                    else:
+                        out[k] = redact(v)
+                return out
+            if isinstance(obj, list):
+                return [redact(x) for x in obj]
+            return obj
+
+        summary = {
+            "version": version.APP_VERSION,
+            "platform": sys.platform,
+            "admin": f"{ADMIN_HOST}:{ADMIN_PORT}",
+            "tools_ready": core_mod.tools_ready(),
+            "state": redact(self._state_dict()),
+            "parse": netparse.status(),
+            "parse_history": netparse.history(),
+            "update": appupdate.status(),
+        }
+        buf = io.BytesIO()
+        try:
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("diagnostics.json",
+                            json.dumps(summary, ensure_ascii=False, indent=1, default=str))
+                for name in ("autoparse-stats.json", "autoparse-runs.json"):
+                    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), name)
+                    if os.path.isfile(p):
+                        try:
+                            zf.write(p, name)
+                        except Exception:
+                            pass
+        except Exception as exc:
+            return self._json({"error": str(exc)}, 500)
+        payload = buf.getvalue()
+        fname = "nikkinet-diagnostics-%s.zip" % time.strftime("%Y%m%d-%H%M%S")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/zip")
+        self.send_header("Content-Disposition", 'attachment; filename="%s"' % fname)
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "no-store")
+        self._sec_headers()
+        self.end_headers()
+        self.wfile.write(payload)
 
     def _state_dict(self):
         state = self.server.state
@@ -1691,7 +1801,13 @@ class AdminHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         state = self.server.state
+        if not self._host_ok():
+            return self._json({"error": "forbidden host"}, 403)
+        if not self._origin_ok():
+            return self._json({"error": "forbidden origin"}, 403)
         body = self._body()
+        if getattr(self, "_body_too_big", False):
+            return self._json({"error": "тело запроса слишком большое"}, 413)
         try:
             r = self._route(state, body)
         except Exception as exc:

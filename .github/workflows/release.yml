@@ -41,6 +41,8 @@ jobs:
           New-Item -ItemType Directory -Force pkg/tools | Out-Null
           Copy-Item *.py pkg/
           Copy-Item start.bat, install.bat, uninstall.bat, README.txt pkg/
+          Copy-Item LICENSE, THIRD-PARTY-NOTICES.md, CHANGELOG.md pkg/
+          Copy-Item LICENSES pkg/LICENSES -Recurse
           Copy-Item tools/sing-box.exe, tools/wintun.dll pkg/tools/
           Compress-Archive -Path pkg/* -DestinationPath NikkiNet-windows-x64.zip -Force
           Get-Item NikkiNet-windows-x64.zip | Select-Object Name, Length
@@ -58,10 +60,24 @@ jobs:
           Write-Host "version: $ver"
           ./installer/build_dist.ps1 -Version $ver -Compile
 
+      - name: Generate SHA-256 checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $files = @("NikkiNet-windows-x64.zip") + (Get-ChildItem installer/Output -Filter "NikkiNet-Setup-*.exe" | ForEach-Object { $_.FullName })
+          foreach ($f in $files) {
+            $name = Split-Path -Leaf $f
+            $hash = (Get-FileHash -Algorithm SHA256 -Path $f).Hash.ToLower()
+            "$hash  $name" | Set-Content -Encoding ascii "$name.sha256"
+            Write-Host "$name  $hash"
+          }
+
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             NikkiNet-windows-x64.zip
+            NikkiNet-windows-x64.zip.sha256
             installer/Output/NikkiNet-Setup-*.exe
+            installer/Output/NikkiNet-Setup-*.exe.sha256
           generate_release_notes: true

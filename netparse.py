@@ -299,6 +299,38 @@ _STATE = {
 
 
 
+RUNS_FILE = os.path.join(BASE_DIR, "autoparse-runs.json")
+MAX_RUNS = 50
+
+
+def _load_runs():
+    try:
+        with open(RUNS_FILE, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        runs = data.get("runs") if isinstance(data, dict) else data
+        return list(runs) if isinstance(runs, list) else []
+    except Exception:
+        return []
+
+
+def _append_run(rec):
+    runs = _load_runs()
+    runs.append(rec)
+    runs = runs[-MAX_RUNS:]
+    tmp = RUNS_FILE + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump({"schema": 1, "runs": runs}, fh, ensure_ascii=False, indent=1)
+        os.replace(tmp, RUNS_FILE)
+    except Exception as exc:
+        _log("не удалось сохранить историю запусков: %s" % str(exc)[:120])
+
+
+def history(limit=20):
+    """Последние запуски автосбора (для API и панели)."""
+    return _load_runs()[-int(limit):]
+
+
 def status():
     with _LOCK:
         out = dict(_STATE)
@@ -1305,6 +1337,21 @@ def _worker(opts, on_done):
         _set(phase="ошибка", message=str(exc), finished=time.time())
         _log("ошибка: %s" % exc)
     finally:
+        st = status()
+        try:
+            _append_run({
+                "ts": int(st.get("started") or time.time()),
+                "finished": int(st.get("finished") or time.time()),
+                "duration": int(st.get("elapsed") or 0),
+                "phase": st.get("phase") or "",
+                "found": int(st.get("found") or 0),
+                "alive": int(st.get("alive") or 0),
+                "working": int(st.get("working") or 0),
+                "added": int(st.get("added") or 0),
+                "tls_ok": int(st.get("tls_ok") or 0),
+            })
+        except Exception:
+            pass
         _set(running=False)
         with _LOCK:
             _STATE["finished"] = _STATE["finished"] or time.time()

@@ -16,6 +16,7 @@
      приложения (не трогая config.json/geo.json/.lock/логи),
      запускает start.bat и удаляет себя
 """
+import hashlib
 import json
 import os
 import shutil
@@ -60,21 +61,27 @@ def check_latest():
         releases = data if isinstance(data, list) else []
         tag = ""
         zip_asset = None
+        zip_sha_asset = None
         chosen = None
         for rel in releases:
             if not isinstance(rel, dict) or rel.get("draft") or rel.get("prerelease"):
                 continue
             rel_tag = str(rel.get("tag_name") or "").strip().lstrip("vV")
             rel_zip = None
+            rel_zip_sha = None
             for a in rel.get("assets") or []:
-                if str(a.get("name") or "").lower().endswith(".zip"):
+                nm = str(a.get("name") or "").lower()
+                if nm.endswith(".zip") and rel_zip is None:
                     rel_zip = a
-                    break
+                if nm.endswith(".zip.sha256") and rel_zip_sha is None:
+                    rel_zip_sha = a
             if rel_tag and rel_zip and rel_zip.get("browser_download_url"):
                 tag = rel_tag
                 zip_asset = rel_zip
                 chosen = rel
                 break
+        if tag and rel_zip_sha is not None:
+            zip_sha_asset = rel_zip_sha
         if not tag or not zip_asset:
             _last_error = "не найден релиз с zip-файлом"
             return None
@@ -82,6 +89,7 @@ def check_latest():
             "version": tag,
             "zip_url": zip_asset.get("browser_download_url") or "",
             "zip_size": zip_asset.get("size") or 0,
+            "zip_sha_url": (zip_sha_asset.get("browser_download_url") or "") if zip_sha_asset else "",
             "notes": str(chosen.get("body") or "")[:4000],
             "url": chosen.get("html_url") or "",
             "checked_ts": int(time.time()),
@@ -167,12 +175,39 @@ def start_background(on_found=None):
 
 # ---------- установка обновления ----------
 
-def _download_zip(url):
+def _fetch_sha256(url):
+    try:
+        req = urllib.request.Request(url, headers=_headers())
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            text = resp.read(4096).decode("utf-8", "ignore")
+        token = (text.strip().split() or [""])[0].lower()
+        if len(token) == 64 and all(c in "0123456789abcdef" for c in token):
+            return token
+    except Exception:
+        pass
+    return ""
+
+
+def _download_zip(url, sha_url=""):
+    """Скачивает zip обновления и проверяет SHA-256, если релиз его опубликовал."""
+    expected = _fetch_sha256(sha_url) if sha_url else ""
     tmp = os.path.join(tempfile.gettempdir(), "nikkinet-update.zip")
+    digest = hashlib.sha256()
     req = urllib.request.Request(url, headers=_headers())
     with urllib.request.urlopen(req, timeout=600) as resp:
         with open(tmp, "wb") as fh:
-            shutil.copyfileobj(resp, fh)
+            while True:
+                chunk = resp.read(65536)
+                if not chunk:
+                    break
+                digest.update(chunk)
+                fh.write(chunk)
+    if expected and digest.hexdigest().lower() != expected:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise RuntimeError("контрольная сумма обновления не совпала (файл повреждён или подменён)")
     return tmp
 
 
@@ -252,7 +287,7 @@ def download_and_prepare(base_dir):
     upd = update_available()
     if not upd:
         raise RuntimeError("нет доступного обновления")
-    zip_path = _download_zip(upd["zip_url"])
+    zip_path = _download_zip(upd["zip_url"], upd.get("zip_sha_url") or "")
     try:
         stage = _stage_zip(zip_path, base_dir)
     finally:

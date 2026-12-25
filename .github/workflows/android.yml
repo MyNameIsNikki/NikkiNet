@@ -67,17 +67,31 @@ jobs:
       - name: Configure signing
         working-directory: sfa/clients/android/app
         env:
-          KEYSTORE_PASS: nikkinet-mobile-2026
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         run: |
+          set -e
           rm -f release.keystore
-          keytool -genkeypair -v -noprompt \
-            -keystore release.keystore \
-            -alias nikkinet \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass "$KEYSTORE_PASS" -keypass "$KEYSTORE_PASS" \
-            -dname "CN=NikkiNet, OU=Mobile, O=NikkiNet, C=RU"
-          printf 'KEYSTORE_PASS=%s\nALIAS_NAME=nikkinet\nALIAS_PASS=%s\n' \
-            "$KEYSTORE_PASS" "$KEYSTORE_PASS" > /tmp/nn.properties
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ]; then
+            echo "using persistent release keystore from repository secrets"
+            echo "$KEYSTORE_B64" | base64 -d > release.keystore
+            ALIAS="${KEY_ALIAS:-nikkinet}"
+            PASS="${KEY_PASS:-$KEYSTORE_PASS}"
+          else
+            echo "::warning::ANDROID_KEYSTORE_B64/ANDROID_KEYSTORE_PASS secrets are not set - generating an ephemeral keystore; future builds will NOT be able to update this APK in place"
+            PASS="$(openssl rand -hex 16)"
+            ALIAS="nikkinet"
+            keytool -genkeypair -v -noprompt \
+              -keystore release.keystore \
+              -alias "$ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PASS" -keypass "$PASS" \
+              -dname "CN=NikkiNet, OU=Mobile, O=NikkiNet, C=RU"
+          fi
+          printf 'KEYSTORE_PASS=%s\nALIAS_NAME=%s\nALIAS_PASS=%s\n' \
+            "$PASS" "$ALIAS" "$PASS" > /tmp/nn.properties
           echo "LOCAL_PROPERTIES=$(base64 -w0 /tmp/nn.properties)" >> "$GITHUB_ENV"
 
       - name: Build release APK
