@@ -37,9 +37,15 @@ class TestSingboxLive(unittest.TestCase):
         cls.port = _free_port()
         cfg = {
             "log": {"level": "error"},
+            "dns": {
+                "servers": [
+                    {"type": "https", "tag": "doh", "server": "1.1.1.1", "detour": "direct"},
+                ],
+                "final": "doh",
+            },
             "inbounds": [{"type": "socks", "tag": "in", "listen": "127.0.0.1",
-                           "listen_port": cls.port, "udp": False}],
-            "outbounds": [{"type": "direct", "tag": "direct"}],
+                           "listen_port": cls.port}],
+            "outbounds": [{"type": "direct", "tag": "direct", "domain_resolver": "doh"}],
         }
         fd, cls.cfg_path = tempfile.mkstemp(suffix=".json", prefix="nn-live-")
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -73,11 +79,16 @@ class TestSingboxLive(unittest.TestCase):
 
     def test_local_socks_outbound_full_check(self):
         server = {"type": "socks", "host": "127.0.0.1", "port": self.port}
-        res = singbox.test_outbound(
-            server, timeout=15, tls_check=True,
-            extra_targets=(("www.gstatic.com", "80", "/generate_204"),
-                           ("cp.cloudflare.com", "80", "/generate_204")),
-            speed_test=True, leak_check=True)
+        res = {}
+        for _ in range(3):
+            res = singbox.test_outbound(
+                server, timeout=15, tls_check=True,
+                extra_targets=(("www.gstatic.com", "80", "/generate_204"),
+                               ("cp.cloudflare.com", "80", "/generate_204")),
+                speed_test=True, leak_check=True)
+            if res.get("ok"):
+                break
+            time.sleep(3)
         self.assertTrue(res.get("ok"), res)
         self.assertTrue(res.get("tls_ok"), res)
         self.assertGreaterEqual(res.get("targets_ok", 0), 1, res)
