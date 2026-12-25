@@ -68,8 +68,9 @@ jobs:
           foreach ($f in $files) {
             $name = Split-Path -Leaf $f
             $hash = (Get-FileHash -Algorithm SHA256 -Path $f).Hash.ToLower()
-            "$hash  $name" | Set-Content -Encoding ascii "$name.sha256"
-            Write-Host "$name  $hash"
+            $out = Join-Path (Split-Path -Parent $f) "$name.sha256"
+            "$hash  $name" | Set-Content -Encoding ascii $out
+            Write-Host "$name  $hash -> $out"
           }
 
       - name: Create GitHub release
