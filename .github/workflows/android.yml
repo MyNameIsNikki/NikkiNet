@@ -115,7 +115,7 @@ jobs:
           ls -lh out
 
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: NikkiNet-Mobile-APK
           path: out/NikkiNet-Mobile-1.0.1.apk
